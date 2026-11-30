@@ -332,6 +332,9 @@ function vCargar(m) {
   const { S, U } = R()
   if (U.rol === 'repartidor') CG.rep = U.nombre
   if (!CG.rep) CG.rep = S.repartidores[0]
+  const furgos = S.furgonetas || []
+  CG.furgo = CG.furgo || localStorage.getItem('tn-furgo-' + CG.rep) || ''
+  if (!furgos.includes(CG.furgo)) CG.furgo = furgos[0] || ''
   const lista = R().ruta(CG.rep).filter((a) => a.lineas?.length || a.prep).sort((x, y) => (y.orden || 0) - (x.orden || 0))
   const contexto = CG.rep + '|' + R().V.fecha
   if (CG.contexto !== contexto) { CG.contexto = contexto; CG.cur = null; CG.pend = null; CG.msg = null }
@@ -341,7 +344,7 @@ function vCargar(m) {
   const seleccionado = pendientes.find((a) => a.id === CG.cur)
   const tot = listos.reduce((s, a) => s + (a.prep.bultos || 0), 0), cargados = listos.reduce((s, a) => s + (a.prep.cargados || []).length, 0)
   m.innerHTML = `<div class="row" style="margin-bottom:12px"><h1 class="grow" style="margin:0">Cargar furgoneta</h1>${R().selectorFecha()}</div>
-  <div class="card row">${U.rol === 'repartidor' ? `<b class="grow">🚚 ${h(CG.rep)}</b>` : `<label>Ruta</label><select id="cg-rep" class="grow" style="width:auto">${S.repartidores.map((r) => `<option ${r === CG.rep ? 'selected' : ''}>${h(r)}</option>`).join('')}</select>`}<b style="font-size:22px">${cargados} / ${tot} bultos</b></div>
+  <div class="card row">${U.rol === 'repartidor' ? `<b class="grow">🚚 ${h(CG.rep)}</b>` : `<label>Ruta</label><select id="cg-rep" class="grow" style="width:auto">${S.repartidores.map((r) => `<option ${r === CG.rep ? 'selected' : ''}>${h(r)}</option>`).join('')}</select>`}<label>Furgoneta</label><select id="cg-furgo" style="width:auto">${furgos.map((f) => `<option ${f === CG.furgo ? 'selected' : ''}>${h(f)}</option>`).join('')}</select><b style="font-size:22px">${cargados} / ${tot} bultos</b></div>
   ${CG.msg ? `<div class="card" style="font-size:18px;font-weight:600;background:${CG.tipo === 'ok' ? '#e7f6ec' : '#fde8e8'};border:3px solid ${CG.tipo === 'ok' ? 'var(--ok)' : 'var(--ko)'}">${h(CG.msg)}</div>` : ''}
   ${CG.pend ? `<div class="card" style="border:3px solid var(--warn)"><h2>${h(CG.pend.txt)}</h2><button class="btn ok big" id="cg-si">Confirmar</button> <button class="btn sec big" id="cg-no">Cancelar</button></div>` : ''}
   ${seleccionado ? `<div class="card"><b>Seleccionado: ${h(seleccionado.cliente.nombre)}</b><p>Albarán ${h(seleccionado.numero)} · ${(seleccionado.prep.cargados || []).length}/${seleccionado.prep.bultos} bultos</p><button class="btn sec" id="cg-uno">Cargar un bulto sin etiqueta</button></div>` : ''}
@@ -352,7 +355,8 @@ function vCargar(m) {
   ${lista.filter(R().busca).map((a) => { const e = est(a), N = a.prep?.bultos || 0, c = (a.prep?.cargados || []).length; return `<div class="card stop"><div class="num" style="background:${e === 'cargado' ? 'var(--ok)' : ['preparado'].includes(e) ? 'var(--azul)' : 'var(--ko)'}">${a.orden || '·'}</div><div class="grow"><b>${h(a.cliente.nombre)}</b><div class="mut">Alb. ${h(a.numero)}${diaTxt(a)} · ${PREP[e]}${N ? ` · bultos ${c}/${N}` : ''}</div>${R().fraTxt(a)}${revTxt(a)}${a.prep?.faltas?.length ? `<div style="color:var(--ko);font-size:14px">⚠ Con faltas: ${a.prep.faltas.map((f) => h(f.nombre)).join(', ')}</div>` : ''}</div>${e === 'preparado' ? `<button class="btn sec sm" data-mano="${a.id}">Sin etiqueta</button>` : ''}</div>` }).join('') || '<div class="card mut">No hay pedidos preparados en esta ruta.</div>'}
   ${lista.length && lista.every((a) => est(a) === 'cargado') && tot ? '<div class="card" style="text-align:center;border:3px solid var(--ok);font-size:20px;font-weight:700">✅ Furgoneta completa</div>' : ''}`
   R().enlazarFecha()
-  if ($('#cg-rep')) $('#cg-rep').onchange = (e) => { CG.rep = e.target.value; CG.msg = null; R().render() }
+  if ($('#cg-rep')) $('#cg-rep').onchange = (e) => { CG.rep = e.target.value; CG.furgo = ''; CG.msg = null; R().render() }
+  $('#cg-furgo').onchange = (e) => { CG.furgo = e.target.value; localStorage.setItem('tn-furgo-' + CG.rep, CG.furgo); R().render() }
   const sc = $('#cg-scan'); setTimeout(() => { if ($('#modal.hidden')) sc.focus({ preventScroll: true }) }, 50)
   sc.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); const v = sc.value.trim(); sc.value = ''; if (v) { cargar(v); R().render() } } }
   $('#cg-tec').onclick = () => { sc.inputMode = sc.inputMode === 'none' ? 'text' : 'none'; sc.blur(); setTimeout(() => sc.focus(), 50) }
@@ -397,6 +401,7 @@ function cargar(v, metodo = 'etiqueta') {
   if (!reglas.etiquetaValida(b.n, b.N, a.prep.bultos)) return cargaMsg('Etiqueta inválida o antigua: el número o el total de bultos no coincide. Reimprime la etiqueta actual.', false)
   if (!a.prep.revisado && !a.prep.cargaSinRevisar) { CG.pend = { txt: `El pedido de ${a.cliente.nombre} no lo ha revisado ningún compañero. ¿Cargarlo igualmente?`, fn: () => { a.prep.cargaSinRevisar = R().U?.nombre || 'sí'; cargar(v, metodo) } }; decir('Pedido sin revisar. ¿Lo cargo igualmente?'); return }
   a.prep.cargados = a.prep.cargados || []
+  if (CG.furgo) a.prep.furgoneta = CG.furgo
   if (a.prep.cargados.includes(b.n)) return cargaMsg(`Ese bulto (${b.n} de ${b.N}) de ${a.cliente.nombre} ya estaba cargado.`, false, 'Ya estaba cargado.')
   a.prep.cargados.push(b.n)
   a.prep.carga_eventos = [...(a.prep.carga_eventos || []), { at: new Date().toISOString(), quien: R().U?.nombre || '', bulto: b.n, metodo }].slice(-500)

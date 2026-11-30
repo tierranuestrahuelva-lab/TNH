@@ -20,8 +20,16 @@ const INCID = ['Cerrado', 'Cliente ausente', 'Rechaza la mercancía', 'Falta mer
 
 // ---------- datos ----------
 const KEY = 'tn-reparto-v1'
-const defecto = () => ({ albaranes: [], repartidores: ['Repartidor 1', 'Repartidor 2'], salida: { nombre: 'Tienda Tierra Nuestra', direccion: 'C/ Fernando el Católico, 34, 21003 Huelva', lat: 37.2563, lng: -6.9483 }, posiciones: {}, ultimaSage: null })
+// listas del equipo: las fija la oficina en Ajustes y se comparten por la nube (reparto_estado 'equipo')
+const EQUIPO = { repartidores: ['Erik', 'Limón', 'José David', 'Sebastián', 'Sorin'], comerciales: ['Fernando', 'Ernesto', 'Álvaro', 'Maribel'], furgonetas: ['Renault Kangoo · 1277MFM', 'Renault Traffic · 8460HNW', 'Renault Traffic · 4492JPV', 'Renault Traffic · 0618MPJ'] }
+const defecto = () => ({ albaranes: [], ...JSON.parse(JSON.stringify(EQUIPO)), salida: { nombre: 'Tienda Tierra Nuestra', direccion: 'C/ Fernando el Católico, 34, 21003 Huelva', lat: 37.2563, lng: -6.9483 }, posiciones: {}, ultimaSage: null })
 let S = Object.assign(defecto(), JSON.parse(localStorage.getItem(KEY) || '{}'))
+if (S.repartidores.join() === 'Repartidor 1,Repartidor 2') S.repartidores = EQUIPO.repartidores.slice()
+function aplicarEquipo(v) {
+  let cambia = false
+  for (const k of Object.keys(EQUIPO)) if (Array.isArray(v?.[k]) && v[k].length && JSON.stringify(v[k]) !== JSON.stringify(S[k])) { S[k] = v[k]; cambia = true }
+  if (cambia) { guardar(); if (!U) render() }
+}
 // los tickets de caja (serie SF) no son de reparto
 const esTicket = (a) => a.origen === 'sage' && /^SF-/.test(a.numero || '')
 S.albaranes = S.albaranes.filter((a) => !(esTicket(a) && a.estado === 'pendiente'))
@@ -127,6 +135,8 @@ const Nube = {
         this.desde = Math.max(...filas.map((f) => f.upd)); localStorage.setItem('tn-reparto-desde', this.desde)
         render(true)
       }
+      const eq = await this.api('reparto_estado?select=valor&id=eq.equipo')
+      if (eq[0]?.valor) aplicarEquipo(eq[0].valor)
       if (U?.rol === 'oficina') {
         const pos = await this.api('reparto_posiciones?select=*')
         S.posiciones = Object.fromEntries(pos.map((p) => [p.repartidor, p]))
@@ -338,14 +348,14 @@ function pantallaEntrada(app) {
   app.innerHTML = `<div class="hero"><img src="${LOGO}" alt="Tierra Nuestra"><div style="font-family:FiraC;letter-spacing:.2em">REPARTO Y ENTREGAS</div>
   <div class="box col"><h2>¿Quién eres?</h2>
   <button class="btn big" id="ofi">🏢 Oficina</button>
-  <label>Repartidor</label><select id="rep">${S.repartidores.map((r) => `<option>${h(r)}</option>`).join('')}</select>
+  <label>Repartidor</label><select id="rep">${S.repartidores.map((r) => `<option ${r === localStorage.getItem('tn-rep-nombre') ? 'selected' : ''}>${h(r)}</option>`).join('')}</select>
   <button class="btn big sec" id="rr">🚚 Entrar como repartidor</button>
-  <label>Almacén (tu nombre)</label><input id="alm" placeholder="Nombre del preparador" value="${h(localStorage.getItem('tn-alm-nombre') || '')}">
+  <label>Almacén (quién prepara)</label><select id="alm">${S.repartidores.map((r) => `<option ${r === localStorage.getItem('tn-alm-nombre') ? 'selected' : ''}>${h(r)}</option>`).join('')}</select>
   <button class="btn big sec" id="al">📦 Entrar en almacén</button>
-  <label>Comercial (tu nombre)</label><input id="com" placeholder="Nombre del comercial" value="${h(localStorage.getItem('tn-com-nombre') || '')}">
+  <label>Comercial</label><select id="com">${S.comerciales.map((r) => `<option ${r === localStorage.getItem('tn-com-nombre') ? 'selected' : ''}>${h(r)}</option>`).join('')}</select>
   <button class="btn big sec" id="co">💼 Entrar como comercial</button></div></div>`
   $('#ofi').onclick = () => entrar({ rol: 'oficina', nombre: 'Oficina' })
-  $('#rr').onclick = () => entrar({ rol: 'repartidor', nombre: $('#rep').value })
+  $('#rr').onclick = () => { localStorage.setItem('tn-rep-nombre', $('#rep').value); entrar({ rol: 'repartidor', nombre: $('#rep').value }) }
   $('#co').onclick = () => { const n = $('#com').value.trim(); if (!n) return toast('Escribe tu nombre'); localStorage.setItem('tn-com-nombre', n); entrar({ rol: 'comercial', nombre: n }) }
   $('#al').onclick = () => { const n = $('#alm').value.trim(); if (!n) return toast('Escribe tu nombre'); localStorage.setItem('tn-alm-nombre', n); entrar({ rol: 'almacen', nombre: n }) }
 }
@@ -374,7 +384,7 @@ function vHoy(m) {
   let lista = V.q.trim() ? S.albaranes.filter((a) => !esTicket(a) && busca(a)) : delDia()
   if (V.filtro !== 'todos') lista = lista.filter((a) => V.filtro === 'sinasignar' ? !a.repartidor : a.estado === V.filtro)
   lista.sort((x, y) => (x.repartidor || 'zzz').localeCompare(y.repartidor || 'zzz') || (x.orden || 999) - (y.orden || 999))
-  const opRep = (sel) => `<option value="">— Sin asignar —</option>` + S.repartidores.map((r) => `<option ${r === sel ? 'selected' : ''}>${h(r)}</option>`).join('')
+  const opRep = (sel) => `<option value="">— Sin asignar —</option>` + [...S.repartidores, ...(sel && !S.repartidores.includes(sel) ? [sel] : [])].map((r) => `<option ${r === sel ? 'selected' : ''}>${h(r)}</option>`).join('')
   m.innerHTML = `<div class="row" style="margin-bottom:12px"><h1 class="grow" style="margin:0">Albaranes para repartir</h1>${selectorFecha()}</div>
   ${estadisticas(delDia())}
   <div class="card"><div class="row">
@@ -618,12 +628,23 @@ function parteDia(l) {
 // ----- OFICINA: ajustes -----
 function vAjustes(m) {
   m.innerHTML = `<h1>Ajustes</h1>
-  <div class="card"><h2>Repartidores</h2><p class="mut">Un nombre por línea (furgonetas o personas).</p><textarea id="reps" rows="4">${h(S.repartidores.join('\n'))}</textarea><div style="margin-top:8px"><button class="btn" id="g-reps">Guardar</button></div></div>
+  <div class="card"><h2>Equipo y furgonetas</h2><p class="mut">Un nombre por línea. Salen en los desplegables de todos los móviles.</p>
+  <label>Repartidores (también para Almacén)</label><textarea id="reps" rows="5">${h(S.repartidores.join('\n'))}</textarea>
+  <label>Comerciales</label><textarea id="coms" rows="4">${h(S.comerciales.join('\n'))}</textarea>
+  <label>Furgonetas</label><textarea id="furs" rows="4">${h(S.furgonetas.join('\n'))}</textarea>
+  <div style="margin-top:8px"><button class="btn" id="g-reps">Guardar</button></div></div>
   <div class="card"><h2>Punto de salida</h2><div>${h(S.salida.nombre)} · ${h(S.salida.direccion)}</div><p class="mut">Las rutas se calculan saliendo y volviendo aquí.</p></div>
   <div class="card"><h2>Conexión central</h2>${NUBE ? '<p>Activada: oficina y repartidores ven lo mismo en tiempo real.</p>' : '<p>Ahora mismo cada móvil guarda sus datos y la oficina envía las rutas por archivo (WhatsApp). Cuando se active la conexión central, todo se verá en tiempo real y las furgonetas aparecerán en el mapa.</p>'}</div>
   <div class="card"><h2>Copia de seguridad</h2><div class="row"><button class="btn sec" id="bk">📤 Descargar copia</button><button class="btn sec" id="rs">📥 Restaurar copia</button><button class="btn ko" id="old">Borrar días antiguos (más de 30 días)</button></div></div>
   <div class="card mut">Reparto · Tierra Nuestra — versión 1</div>`
-  $('#g-reps').onclick = () => { S.repartidores = $('#reps').value.split('\n').map((s) => s.trim()).filter(Boolean); guardar(); toast('Guardado') }
+  $('#g-reps').onclick = async () => {
+    const l = (id) => $(id).value.split('\n').map((s) => s.trim()).filter(Boolean)
+    const v = { repartidores: l('#reps'), comerciales: l('#coms'), furgonetas: l('#furs') }
+    if (!v.repartidores.length || !v.comerciales.length || !v.furgonetas.length) return toast('Cada lista necesita al menos un nombre')
+    Object.assign(S, v); guardar()
+    if (NUBE && Nube.token) { try { await Nube.api('reparto_estado', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ id: 'equipo', valor: v }]) }); return toast('Guardado para todos los móviles') } catch (e) { return toast('Guardado en este móvil; sin conexión para los demás') } }
+    toast('Guardado')
+  }
   $('#bk').onclick = () => descargar(`copia-reparto-${hoy()}.json`, JSON.stringify({ tipo: 'tn-reparto', de: 'copia', albaranes: S.albaranes, repartidores: S.repartidores }), 'application/json')
   $('#rs').onclick = async () => { const f = await leerArchivo('.json'); if (f) importarJSON(await f.text()) }
   $('#old').onclick = () => { const lim = new Date(Date.now() - 30 * 864e5).toLocaleDateString('sv-SE'); const n = S.albaranes.filter((a) => a.fecha < lim).length; if (!n) return toast('No hay días antiguos.'); if (confirm(`¿Borrar ${n} albaranes de hace más de 30 días de este dispositivo?`)) { S.albaranes = S.albaranes.filter((a) => a.fecha >= lim); guardar(); toast('Borrados') } }
