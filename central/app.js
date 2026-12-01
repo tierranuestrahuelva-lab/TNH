@@ -12,6 +12,7 @@ const SUPA = { url: 'https://zxrrwwmxbvdlkalqzzau.supabase.co', key: 'eyJhbGciOi
 
 const SVG = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ICON.vino}</svg>`
 const ICON = {
+  analisis: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
   tpv: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h8M8 14h5M8 18h3"/>',
   guia: '<path d="M8 2h8l-1 7a3 3 0 0 1-6 0z"/><path d="M12 12v8M8 22h8"/>',
   vinos: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.7 12.3a2 2 0 0 0 2 1.7h7.6a2 2 0 0 0 2-1.6L21 7H6"/>',
@@ -48,6 +49,7 @@ const GRUPOS = [
 ]
 const MODULOS = [
   { id: 'ventas', c: 'Ventas', p: 'ventas', g: 'gestion', v: 1, n: 'Pedidos de venta', d: 'Pendientes de servir, por cliente, vendedor y fecha' },
+  { id: 'analisis', c: 'Análisis', p: 'ventas', g: 'gestion', r: '#/analisis', n: 'Análisis de ventas', d: 'Lo vendido desde 2024 por cliente, artículo, vendedor, ruta, D.O. y mes, con el año anterior' },
   { id: 'compras', c: 'Compras', p: 'compras', g: 'gestion', v: 1, n: 'Pedidos de compra', d: 'Lo que falta por llegar de los proveedores' },
   { id: 'cartera', c: 'Cartera', p: 'cartera', g: 'gestion', v: 1, n: 'Cartera', d: 'Cobros y pagos pendientes, vencidos y antiguos' },
   { id: 'clientes', c: 'Clientes', p: 'ventas', g: 'gestion', v: 1, n: 'Clientes', d: 'Fichas de Sage por vendedor, ruta y tarifa' },
@@ -405,7 +407,7 @@ function vistaComerciales() {
       return `<section class="card com-catalogo" aria-labelledby="cat-${c.id}"><div class="com-portada">${SVG(c.id === 'bodegas' ? 'vino' : 'guia')}<span>HOSTELERÍA</span><b>${h(c.nombre)}</b></div><div class="com-contenido"><span class="com-sin-precios">Sin precios</span><h2 id="cat-${c.id}">${h(c.nombre)}</h2><p>${h(c.detalle)}</p><p class="mut">${c.paginas} páginas · Borrador existente, pendiente de revisión editorial</p><div class="com-acciones"><a class="btn" href="https://wa.me/?text=${encodeURIComponent(mensaje)}" target="_blank" rel="noopener noreferrer">Enviar por WhatsApp</a><button class="btn sec" data-compartir="${c.id}">Compartir enlace</button><a class="btn sec" href="${h(url)}" target="_blank" rel="noopener">Ver PDF</a><a class="btn sec" href="${h(url)}" download="${c.archivo}">Descargar PDF</a></div></div></section>`
     }).join('')}</div>
     <div class="com-aviso"><b>Los precios, aparte.</b> Estos botones solo envían el PDF sin precios, nunca sus tarifas ni datos de clientes. Las versiones con precios por cliente aún no están habilitadas aquí. Un PDF enviado se puede reenviar; no se puede retirar después.</div>
-    <h2>Mi trabajo · Uso interno</h2><div class="grid">${['clientes', 'ventas', 'precios'].filter((id) => P.app(MOD[id])).map((id) => `<a class="mod" href="${enlace(MOD[id])}"><div class="e">${SVG(id)}</div><b>${h(MOD[id].n)}</b><span>${h(MOD[id].d)}</span></a>`).join('')}</div>
+    <h2>Mi trabajo · Uso interno</h2><div class="grid">${['clientes', 'analisis', 'ventas', 'precios'].filter((id) => P.app(MOD[id])).map((id) => `<a class="mod" href="${enlace(MOD[id])}"><div class="e">${SVG(id)}</div><b>${h(MOD[id].n)}</b><span>${h(MOD[id].d)}</span></a>`).join('')}</div>
     <details class="com-anterior"><summary>Herramienta anterior de clientes y pedidos</summary><p>Puede seguir preparando pedidos como hasta ahora. Esta herramienta muestra tarifas y sus PDF pueden llevar precios. Para enviar un catálogo sin precios, use los botones de arriba.</p><a class="btn sec" href="#/m/comerciales/pedidos">Abrir clientes y pedidos</a></details><p class="mut">Las consultas internas pueden mostrar importes. No las comparta como catálogo.</p>`
   if (puedeVisitar()) pintarVisitas()
   $$('[data-compartir]').forEach((b) => (b.onclick = async () => {
@@ -869,6 +871,89 @@ async function vistaDatos(id) {
   cargar()
 }
 
+// Análisis de ventas: como el listado «Ventas por cliente/artículo» de Sage, sobre el histórico copiado (tn_ventas)
+const AGRUPA = [['cliente', 'Por cliente'], ['articulo', 'Por artículo'], ['mes', 'Por mes'], ['anio', 'Por año'], ['vendedor', 'Por vendedor'], ['ruta', 'Por ruta'], ['familia', 'Por familia'], ['marca', 'Por marca / bodega'], ['denominacion', 'Por D.O.'], ['almacen', 'Por almacén'], ['serie', 'Por serie'], ['documento', 'Por albarán'], ['linea', 'Línea a línea']]
+const DRILL = { cliente: ['cliente', 'articulo'], articulo: ['articulo', 'cliente'], vendedor: ['vendedor', 'cliente'], ruta: ['ruta', 'cliente'], familia: ['familia', 'articulo'], marca: ['marca', 'articulo'], denominacion: ['denominacion', 'articulo'], almacen: ['almacen', 'articulo'] }
+async function vistaAnalisis() {
+  const m = MOD.analisis
+  cerrarModulo(); V.sage = false; V.vista = 'analisis'; dock()
+  $('#titulo').textContent = m.n; document.title = m.n + ' · TN Central'
+  if (!P.personal) { $('#main').innerHTML = `<h1>${h(m.n)}</h1><div class="card">Entre con <b>su usuario y contraseña</b> en <a href="#/sage">Sage 50</a> para ver las ventas.</div>`; return }
+  if (!P.app(m)) { toast('Su puesto no tiene acceso a ' + m.n); return (location.hash = '#/') }
+  $('#main').innerHTML = `<h1>${h(m.n)}</h1><div class="mut">Cargando…</div>`
+  try { await cargarMaestros() } catch (e) { MAE = {} }
+  const hoyS = new Date().toISOString().slice(0, 10)
+  const f = (FILTROS.analisis = { desde: hoyS.slice(0, 4) + '-01-01', hasta: hoyS, agrupar: 'cliente', comparar: 'si', ...(FILTROS.analisis || {}) })
+  const sel = (k, ph, op) => `<select name="${k}">${ph ? `<option value="">${h(ph)}</option>` : ''}${op.map(([v, n]) => `<option value="${h(v)}"${(f[k] || '') === v ? ' selected' : ''}>${h(n)}</option>`).join('')}</select>`
+  const txt = (k, ph) => `<input type="search" name="${k}" placeholder="${h(ph)}" value="${h(f[k] || '')}" class="fq" autocomplete="off">`
+  $('#main').innerHTML = `<h1>${h(m.n)}</h1><div class="mut">Líneas de albarán y tickets de Sage desde 2024. Importes sin IVA. Se actualiza solo cada 10 minutos.${P.gerente ? '' : ' El coste y el beneficio solo los ve el gerente.'}</div>
+    <form id="filtros" class="form filtros" onsubmit="return false">
+      <label class="ff">Desde <input type="date" name="desde" value="${h(f.desde)}" min="2024-01-01"></label><label class="ff">Hasta <input type="date" name="hasta" value="${h(f.hasta)}"></label>
+      ${sel('agrupar', null, AGRUPA)}${txt('cliente', 'Cliente: nombre o código')}${txt('articulo', 'Artículo: nombre, código, uva, zona…')}
+      ${sel('vendedor', 'Todos los vendedores', opcM('vendedor'))}${sel('ruta', 'Todas las rutas', opcM('ruta'))}${sel('familia', 'Todas las familias', opcM('familia'))}
+      ${txt('marca', 'Marca / bodega')}${txt('denominacion', 'D.O. (Rioja, Ribera…)')}${sel('almacen', 'Todos los almacenes', opcM('almacen'))}
+      ${sel('serie', 'Albaranes y tickets', [['01', 'Solo albaranes (serie 01)'], ['SF', 'Solo tickets de tienda (SF)']])}${sel('facturado', 'Facturado o no', [['si', 'Solo facturado']])}
+      ${sel('comparar', 'Sin comparar', [['si', 'Comparar con el año anterior']])}
+      <button class="btn sm sec" type="button" id="f-limpiar">Limpiar filtros</button><button class="btn sm sec" type="button" id="f-excel">Descargar Excel</button></form>
+    <div id="resumen" class="estado" style="margin-top:12px"></div><div id="tabla" class="tabla"></div><div id="mas" class="mut" style="margin-top:10px"></div>`
+  const form = $('#filtros')
+  let turno = 0, ult = null
+  const num = (n) => (Number(n) || 0).toLocaleString('es-ES', { maximumFractionDigits: 2 })
+  const varia = (a, b) => (!+b ? '' : `<span class="${a >= b ? '' : 'ko'}">${a >= b ? '+' : ''}${(((a - b) / Math.abs(b)) * 100).toLocaleString('es-ES', { maximumFractionDigits: 1 })} %</span>`)
+  const nomClave = (r) => {
+    const g = f.agrupar, mae = { vendedor: 'vendedor', ruta: 'ruta', familia: 'familia', marca: 'marca', almacen: 'almacen' }[g]
+    if (g === 'mes') { const [y, mm] = String(r.clave).split('-'); return new Date(+y, +mm - 1, 1).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }) }
+    if (g === 'serie') return r.clave === 'SF' ? 'SF · Tickets de tienda' : r.clave === '01' ? '01 · Albaranes' : r.clave
+    const n = r.nombre || (mae ? nomM(mae, r.clave) : '')
+    return (r.clave && r.clave !== n ? h(r.clave) + ' · ' : '') + `<b>${h(n || (r.clave ? '' : 'Sin dato'))}</b>`
+  }
+  const columnas = (d) => {
+    if (f.agrupar === 'linea') return [['Fecha', (r) => fec(r.fecha)], ['Albarán', (r) => h(r.serie + '/' + r.numero)], ['Cliente', (r) => h(r.cliente_nombre || r.cliente || '')], ['Artículo', (r) => (r.cod ? h(r.cod) + ' · ' : '') + h(r.descripcion || '')], ['Uds.', (r) => num(r.unidades)], ['Precio', (r) => eur(r.precio)], ['Dto.', (r) => (+r.dto ? num(r.dto) + ' %' : '')], ['Importe', (r) => eur(r.importe)], ...(d.ver_coste ? [['Coste', (r) => eur(r.coste)], ['Beneficio', (r) => eur((r.importe || 0) - (r.coste || 0))]] : []), ['Factura', (r) => h(r.factura || '')]]
+    return [[AGRUPA.find((x) => x[0] === f.agrupar)[1].replace('Por ', '').replace(/^./, (c) => c.toUpperCase()), nomClave], ['Uds.', (r) => num(r.unidades)], ['Importe', (r) => eur(r.importe)],
+      ...(d.comparar_con ? [['Año anterior', (r) => eur(r.importe_ant)], ['Variación', (r) => varia(r.importe || 0, r.importe_ant || 0)]] : []),
+      ...(d.ver_coste ? [['Coste', (r) => eur(r.coste)], ['Beneficio', (r) => eur(r.beneficio)], ['Margen', (r) => (r.margen_pct != null ? num(r.margen_pct) + ' %' : '')]] : []),
+      ...(['cliente', 'articulo', 'documento'].includes(f.agrupar) ? [] : [['Clientes', (r) => num(r.clientes)]]), ['Última venta', (r) => fec(r.ultima)]]
+  }
+  const pide = (limite) => Nube.api('rpc/tn_ventas', 'POST', {
+    p_desde: f.desde || null, p_hasta: f.hasta || null, p_agrupar: f.agrupar, p_cliente: f.cliente || null, p_articulo: f.articulo || null, p_vendedor: f.vendedor || null, p_ruta: f.ruta || null,
+    p_familia: f.familia || null, p_marca: f.marca || null, p_denominacion: f.denominacion || null, p_almacen: f.almacen || null, p_series: f.serie ? [f.serie] : null,
+    p_solo_facturado: f.facturado === 'si', p_comparar: f.comparar === 'si', p_orden: ['mes', 'anio'].includes(f.agrupar) ? 'clave' : 'importe', p_limite: limite })
+  const cargar = async () => {
+    const t = ++turno
+    $('#resumen').innerHTML = ''; $('#tabla').innerHTML = '<div class="mut" style="padding:12px">Calculando…</div>'; $('#mas').textContent = ''
+    try {
+      const d = await pide(200)
+      if (t !== turno || !form.isConnected) return
+      ult = d; const T = d.total || {}
+      $('#resumen').innerHTML = stat(eur(T.importe), 'Vendido sin IVA' + (d.comparar_con ? ' · año anterior ' + eur(T.importe_ant) + ' ' + varia(T.importe || 0, T.importe_ant || 0) : '')) + stat(num(T.unidades), 'Unidades') + stat(num(T.documentos), 'Albaranes y tickets') + stat(num(T.clientes), 'Clientes')
+        + (d.ver_coste ? stat(eur(T.beneficio), 'Beneficio · margen ' + (T.margen_pct != null ? num(T.margen_pct) + ' %' : '–')) : '')
+      const cols = columnas(d), dr = DRILL[f.agrupar]
+      $('#tabla').innerHTML = d.filas.length ? `<table><tr>${cols.map((c) => `<th>${c[0]}</th>`).join('')}</tr>${d.filas.map((r, i) => `<tr class="${dr || f.agrupar === 'mes' ? 'clic' : ''}" data-i="${i}">${cols.map((c) => `<td>${c[1](r)}</td>`).join('')}</tr>`).join('')}</table>` : '<div class="card mut" style="border:0">No hay ventas con estos filtros.</div>'
+      $('#mas').textContent = d.grupos > d.filas.length ? `Se muestran los ${d.filas.length} primeros de ${d.grupos}. Afine los filtros o descargue el Excel.` : ''
+      $$('#tabla tr.clic').forEach((tr) => (tr.onclick = () => {
+        const r = d.filas[tr.dataset.i]
+        if (f.agrupar === 'mes') { const [y, mm] = r.clave.split('-'); f.desde = r.clave + '-01'; f.hasta = new Date(Date.UTC(+y, +mm, 0)).toISOString().slice(0, 10); f.agrupar = 'cliente' }
+        else { f[dr[0]] = r.clave; f.agrupar = dr[1] }
+        LS.set('tn-central-filtros', FILTROS); vistaAnalisis()
+      }))
+    } catch (e) { if (t === turno) $('#tabla').innerHTML = `<div class="card">No se pudieron calcular las ventas: ${h(/sin sesión/.test(e.message) ? 'su sesión ha caducado; vuelva a entrar.' : e.message)}</div>` }
+  }
+  let esp
+  const cambio = () => { const a = JSON.stringify(f); $$('input,select', form).forEach((el) => (f[el.name] = el.value)); if (JSON.stringify(f) === a) return; LS.set('tn-central-filtros', FILTROS); clearTimeout(esp); esp = setTimeout(cargar, 400) }
+  form.oninput = cambio; form.onchange = cambio
+  $('#f-limpiar').onclick = () => { delete FILTROS.analisis; LS.set('tn-central-filtros', FILTROS); vistaAnalisis() }
+  $('#f-excel').onclick = async () => {
+    try {
+      toast('Preparando el Excel…')
+      const d = await pide(500), cols = columnas(d)
+      const limpio = (x) => String(x).replace(/<[^>]*>/g, '').replace(/&nbsp;|\u00a0/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim()
+      const csv = [cols.map((c) => c[0]), ...d.filas.map((r) => cols.map((c) => limpio(c[1](r))))].map((l) => l.map((x) => '"' + String(x).replace(/"/g, '""') + '"').join(';')).join('\r\n')
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })); a.download = `ventas-${f.agrupar}-${f.desde}-${f.hasta}.csv`; a.click()
+    } catch (e) { toast('No se pudo descargar: ' + e.message) }
+  }
+  cargar()
+}
+
 function ruta() {
   const hs = decodeURIComponent(location.hash || '#/')
   const m = hs.match(/^#\/m\/([a-z]+)\/?(.*)$/)
@@ -880,6 +965,7 @@ function ruta() {
   if (hs.startsWith('#/cuenta')) return vistaCuenta()
   if (hs === '#/personal') return Personal.preferencias()
   if (hs === '#/cambios') return vistaCambios()
+  if (hs === '#/analisis') return vistaAnalisis()
   if (hs === '#/miscompras') return Personal.compras()
   vistaInicio()
 }
