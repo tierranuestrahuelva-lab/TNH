@@ -1,7 +1,7 @@
 /* TN Central · Tierra Nuestra — un solo enlace para todas las aplicaciones, conectadas a la base central alimentada por Sage 50 */
 (function () {
 'use strict'
-const VERSION = '1.8.2'
+const VERSION = '1.9.0'
 const $ = (s, r = document) => r.querySelector(s)
 const $$ = (s, r = document) => [...r.querySelectorAll(s)]
 const h = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
@@ -12,6 +12,7 @@ const SUPA = { url: 'https://zxrrwwmxbvdlkalqzzau.supabase.co', key: 'eyJhbGciOi
 
 const SVG = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ICON.vino}</svg>`
 const ICON = {
+  situacion: '<path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 12 18 6"/><circle cx="12" cy="12" r="1.5"/><path d="M15 3.5a9 9 0 0 1 5.5 5.5"/>',
   analisis: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
   tpv: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h8M8 14h5M8 18h3"/>',
   guia: '<path d="M8 2h8l-1 7a3 3 0 0 1-6 0z"/><path d="M12 12v8M8 22h8"/>',
@@ -48,6 +49,7 @@ const GRUPOS = [
   ['marketing', 'Marketing'],
 ]
 const MODULOS = [
+  { id: 'situacion', c: 'Situación', p: null, no: ['oficina', 'comercial', 'dependienta', 'almacen', 'repartidor'], g: 'gestion', r: '#/situacion', n: 'Situación de la empresa', d: 'De un vistazo: ventas, margen, cobros, pagos, caja, pedidos y stock (solo gerente)' },
   { id: 'ventas', c: 'Ventas', p: 'ventas', g: 'gestion', v: 1, n: 'Pedidos de venta', d: 'Pendientes de servir, por cliente, vendedor y fecha' },
   { id: 'analisis', c: 'Análisis', p: 'ventas', g: 'gestion', r: '#/analisis', n: 'Análisis de ventas', d: 'Lo vendido desde 2024 por cliente, artículo, vendedor, ruta, D.O. y mes, con el año anterior' },
   { id: 'compras', c: 'Compras', p: 'compras', g: 'gestion', v: 1, n: 'Pedidos de compra', d: 'Lo que falta por llegar de los proveedores' },
@@ -954,6 +956,84 @@ async function vistaAnalisis() {
   cargar()
 }
 
+// Situación de la empresa: panel del gerente con semáforos (tn_situacion, supabase/023)
+function cargarGraficos() {
+  if (window.Chart) return Promise.resolve()
+  return (cargarGraficos.p ||= new Promise((ok, ko) => { const s = document.createElement('script'); s.src = './assets/chart.umd.min.js'; s.onload = ok; s.onerror = () => { cargarGraficos.p = null; ko(new Error('No se pudieron cargar los gráficos')) }; document.head.appendChild(s) }))
+}
+const GRAF = {}
+async function vistaSituacion() {
+  const m = MOD.situacion
+  cerrarModulo(); V.sage = false; V.vista = 'situacion'; dock()
+  $('#titulo').textContent = m.n; document.title = m.n + ' · TN Central'
+  if (!P.personal) { $('#main').innerHTML = `<h1>${h(m.n)}</h1><div class="card">Entre con <b>su usuario y contraseña</b> en <a href="#/sage">Sage 50</a> para ver la situación de la empresa.</div>`; return }
+  if (!P.gerente) { toast('Solo el gerente ve la situación de la empresa'); return (location.hash = '#/') }
+  $('#main').innerHTML = `<h1>${h(m.n)}</h1><div class="mut">Cargando…</div>`
+  let D
+  try { [D] = await Promise.all([Nube.api('rpc/tn_situacion', 'POST', {}), cargarGraficos()]) } catch (e) {
+    if (V.vista === 'situacion') $('#main').innerHTML = `<h1>${h(m.n)}</h1><div class="card">No se pudieron leer los datos: ${h(/sin sesión/.test(e.message) ? 'su sesión ha caducado; vuelva a entrar.' : e.message)}</div>`
+    return
+  }
+  if (V.vista !== 'situacion') return
+  const eu = (n) => { n = Number(n) || 0; const a = Math.abs(n); return a >= 1e6 ? (n / 1e6).toLocaleString('es-ES', { maximumFractionDigits: 2 }) + ' M€' : a >= 1e4 ? Math.round(n / 1e3).toLocaleString('es-ES') + ' mil €' : Math.round(n).toLocaleString('es-ES') + ' €' }
+  const eu0 = (n) => (Number(n) || 0).toLocaleString('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
+  const pc = (a, b) => (+b ? ((a - b) / Math.abs(b)) * 100 : null)
+  const fp = (p) => (p == null ? '–' : (p > 0 ? '+' : '') + p.toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' %')
+  const vr = (p) => `<b class="${p == null ? '' : p >= 0 ? 'sit-ok' : 'ko'}">${fp(p)}</b>`
+  const luz = (p, am = -5) => (p == null ? 'info' : p >= 0 ? 'ok' : p >= am ? 'warn' : 'ko')
+  const k = (c, t, v, d) => `<div class="sit-k ${c}"><span>${t}</span><b>${v}</b><small>${d}</small></div>`
+  const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
+  const fc = (s) => (s ? new Date(s + 'T00:00:00').toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: '2-digit' }) : '')
+  const Pe = D.per || {}, K = D.cartera || {}, Pd = D.pedidos || {}, S = D.stock || {}
+  const dia = new Date(D.hoy + 'T00:00:00'), an = dia.getFullYear()
+  const pa = pc(Pe.anio, Pe.anio_ant), pm = pc(Pe.mes, Pe.mes_ant)
+  const mA = Pe.anio ? ((Pe.anio - Pe.anio_coste) / Pe.anio) * 100 : 0, mP = Pe.anio_ant ? ((Pe.anio_ant - Pe.anio_ant_coste) / Pe.anio_ant) * 100 : 0
+  const venc = (K.cobros_venc || 0) - (K.cobros_venc_grupo || 0)
+  const caja = (K.cobros_30 || 0) - (K.pagos_30 || 0) - (K.pagos_venc || 0)
+  const sy = D.sync?.ultimo ? Math.round((Date.now() - new Date(D.sync.ultimo)) / 60000) : null
+  const n1 = (x) => x.toLocaleString('es-ES', { maximumFractionDigits: 1 })
+  const tabla = (cab, filas) => `<div class="tabla"><table><tr>${cab.map((c) => `<th${c[1] ? ' class="n"' : ''}>${c[0]}</th>`).join('')}</tr>${filas.map((f) => `<tr>${f.map((v, i) => `<td${cab[i][1] ? ' class="n"' : ''}>${v}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${cab.length}" class="mut">Nada pendiente</td></tr>`}</table></div>`
+  const neg = (v) => `<span class="${v < 0 ? 'ko' : ''}">${eu0(v)}</span>`
+  const caja2 = (id, t, sub, alto = 260) => `<div class="card"><h3>${t}</h3><div class="mut">${sub}</div><div class="sit-g" style="height:${alto}px"><canvas id="${id}"></canvas></div></div>`
+  $('#main').innerHTML = `<h1>${h(m.n)}</h1><div class="mut">Datos de Sage 50 (copia cada 10 minutos) · importes sin IVA · verde bien, naranja vigilar, rojo actuar. <a href="#" id="sit-act">Actualizar</a></div>
+    <div class="sit-ks">${[
+      k(luz(pa), 'Ventas del año ' + an, eu(Pe.anio), `${vr(pa)} frente a ${an - 1} a la misma fecha (${eu(Pe.anio_ant)})`),
+      k(luz(pm, -10), `Ventas de ${MES[dia.getMonth()]} hasta hoy`, eu(Pe.mes), `${vr(pm)} frente al mismo periodo de ${an - 1} (${eu(Pe.mes_ant)})`),
+      k(mA >= mP - 0.5 ? 'ok' : mA >= mP - 2 ? 'warn' : 'ko', 'Margen bruto del año', n1(mA) + ' %', `${eu(Pe.anio - Pe.anio_coste)} · el año pasado ${n1(mP)} %`),
+      k(venc > 50000 ? 'ko' : venc > 20000 ? 'warn' : 'ok', 'Clientes: cobros vencidos', eu(venc), `sin contar Tierra Nuestra Sevilla (Avanza), que debe <b>${eu(K.cobros_venc_grupo)}</b>`),
+      k(caja >= 0 ? 'ok' : 'ko', 'Caja próximos 30 días', eu(caja), `entran ${eu(K.cobros_30)} · salen ${eu(K.pagos_30)} + ${eu(K.pagos_venc)} de pagos ya vencidos`),
+      k('info', 'Proveedores: pendiente de pagar', eu(K.pagos), `${eu(K.pagos_venc)} ya vencido`),
+      k(Pd.pv_atras > 10 ? 'warn' : 'ok', 'Pedidos de clientes por servir', String(Pd.pv_n || 0), `${eu(Pd.pv_imp)} · <b>${Pd.pv_atras || 0} con fecha pasada</b> · ${Pd.pc_n || 0} pedidos a proveedor (${eu(Pd.pc_imp)})`),
+      k('info', 'Stock valorado a coste', eu(S.valor), `${Math.round(S.uds || 0).toLocaleString('es-ES')} unidades · ${(S.refs || 0).toLocaleString('es-ES')} referencias`),
+      k('info', 'Ventas de hoy', eu(Pe.hoy), `mismo día de ${an - 1}: ${eu(Pe.hoy_ant)} · la tienda es el ${Pe.anio ? Math.round((Pe.anio_tienda / Pe.anio) * 100) : 0} % del año`),
+      k(sy == null || sy > 30 || D.sync?.error ? 'ko' : 'ok', 'Conexión con Sage', sy == null ? '–' : sy < 1 ? 'ahora' : `hace ${sy} min`, D.sync?.error ? h(D.sync.error) : 'la copia de Sage llega bien'),
+    ].join('')}</div>
+    <h2>Ventas</h2><div class="sit-2">${caja2('g-ventas', 'Ventas por mes', `${an} frente a ${an - 1}`)}${caja2('g-margen', 'Margen bruto por mes', '% sobre ventas')}</div>
+    <h2>Cobros y pagos</h2><div class="sit-2">${caja2('g-caja', 'Próximas 8 semanas', 'Cobros a clientes y pagos a proveedores que vencen cada semana')}
+      <div class="card"><h3>Clientes con deuda vencida</h3><div class="mut">Lo que ya debía estar cobrado</div>${tabla([['Cliente'], ['Vencido desde', 1], ['Importe', 1]], (D.deudores || []).map((r) => [h(r.nombre), fc(r.desde), eu0(r.imp)]))}</div>
+      <div class="card"><h3>Pagos a proveedores en 30 días</h3><div class="mut">Los 10 primeros por fecha</div>${tabla([['Proveedor'], ['Vence', 1], ['Importe', 1]], (D.proxpagos || []).map((r) => [h(r.nombre), fc(r.vencimiento), eu0(r.imp)]))}</div></div>
+    <h2>Quién y qué vende este año</h2><div class="sit-2">
+      <div class="card"><h3>Mejores clientes</h3><div class="mut">Albaranes (serie 01) · margen bruto en €</div>${tabla([['Cliente'], ['Ventas', 1], ['Margen', 1]], (D.topcli || []).map((r) => [h(r.nombre), eu0(r.imp), neg(r.mb)]))}</div>
+      <div class="card"><h3>Familias de vino</h3><div class="mut">Ventas y margen %</div>${tabla([['Familia'], ['Ventas', 1], ['Margen', 1]], (D.topfam || []).map((r) => [h(r.nombre), eu0(r.imp), r.margen == null ? '–' : n1(+r.margen) + ' %']))}</div>
+      <div class="card"><h3>Vendedores</h3><div class="mut">Año y mes en curso</div>${tabla([['Vendedor'], ['Año', 1], ['Mes', 1]], (D.topven || []).filter((r) => r.imp > 1000).map((r) => [h(r.nombre), eu0(r.imp), eu0(r.mes)]))}</div>
+      ${caja2('g-rep', 'Albaranes en reparto', 'Últimos 14 días', 220)}</div>`
+  $('#sit-act').onclick = (e) => { e.preventDefault(); vistaSituacion() }
+  const Ch = window.Chart; Ch.defaults.font.family = 'Fira, system-ui, sans-serif'; Ch.defaults.color = '#6f6268'
+  const vino = '#830040', lila = '#B771A0', gris = '#d4c9ce', ok = '#1f8a4c', ko = '#c0262d'
+  const dinero = { ticks: { callback: (v) => eu(v) } }
+  const tip = { tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${eu0(c.raw)}` } } }
+  const g = (id, cfg) => { GRAF[id]?.destroy(); const el = document.getElementById(id); if (el) GRAF[id] = new Ch(el, { ...cfg, options: { maintainAspectRatio: false, animation: false, ...cfg.options } }) }
+  const mm = Object.fromEntries((D.meses || []).map((r) => [r.m, r]))
+  const serie = (y, f) => MES.map((_, i) => { const r = mm[`${y}-${String(i + 1).padStart(2, '0')}`]; return r ? f(r) : null })
+  const mg = (r) => (+r.total ? Math.round(((r.total - r.coste) / r.total) * 1000) / 10 : null)
+  g('g-ventas', { type: 'bar', data: { labels: MES, datasets: [{ label: String(an - 1), data: serie(an - 1, (r) => +r.total), backgroundColor: gris }, { label: String(an), data: serie(an, (r) => +r.total), backgroundColor: vino }] }, options: { scales: { y: dinero }, plugins: tip } })
+  g('g-margen', { type: 'line', data: { labels: MES, datasets: [{ label: String(an - 1), data: serie(an - 1, mg), borderColor: gris, backgroundColor: gris, tension: 0.3 }, { label: String(an), data: serie(an, mg), borderColor: vino, backgroundColor: vino, tension: 0.3 }] }, options: { scales: { y: { ticks: { callback: (v) => v + ' %' } } } } })
+  const se = D.semanas || []
+  g('g-caja', { type: 'bar', data: { labels: se.map((s) => 'sem. ' + fc(s.sem)), datasets: [{ label: 'Cobros', data: se.map((s) => +s.cobros || 0), backgroundColor: ok }, { label: 'Pagos', data: se.map((s) => +s.pagos || 0), backgroundColor: ko }] }, options: { scales: { y: dinero }, plugins: tip } })
+  const rp = D.reparto || []
+  g('g-rep', { type: 'bar', data: { labels: rp.map((r) => fc(r.fecha)), datasets: [{ label: 'Albaranes', data: rp.map((r) => r.n), backgroundColor: lila }] }, options: { plugins: { legend: { display: false } } } })
+}
+
 function ruta() {
   const hs = decodeURIComponent(location.hash || '#/')
   const m = hs.match(/^#\/m\/([a-z]+)\/?(.*)$/)
@@ -966,6 +1046,7 @@ function ruta() {
   if (hs === '#/personal') return Personal.preferencias()
   if (hs === '#/cambios') return vistaCambios()
   if (hs === '#/analisis') return vistaAnalisis()
+  if (hs === '#/situacion') return vistaSituacion()
   if (hs === '#/miscompras') return Personal.compras()
   vistaInicio()
 }

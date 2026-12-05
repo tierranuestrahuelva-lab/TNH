@@ -173,3 +173,15 @@ a.personal-tarjeta{text-decoration:none}
 .vis{margin:0 0 32px;padding-bottom:24px;border-bottom:1px solid var(--borde)}.vis h3{margin:22px 0 10px;font-size:17px}.vis-acciones,.vis-botones{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}.vis-acciones .btn{min-height:48px}.vis-acciones svg{width:20px;height:20px}.vis-lista{list-style:none;padding:0;margin:0;display:grid;gap:10px}.vis-cab{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:4px}.tag.hoy{background:#d6efe0;color:#1f6b3e}.vis-f{margin:12px 0;display:grid;gap:10px}.vis-f h3{margin:0}.vis-f label{display:grid;gap:4px;font-weight:600}.vis-f input[type=search],.vis-f input[type=date],.vis-f textarea{border:1.5px solid var(--borde);border-radius:10px;padding:10px;font:inherit;font-weight:400;width:100%;box-sizing:border-box}.vis-f .vis-gps{display:flex;align-items:center;gap:8px;font-weight:400}.vis-gps input{width:22px;height:22px}.vis-cli{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--borde);border-radius:10px;padding:10px;margin:4px 0;cursor:pointer;font:inherit}.vis-cli:hover,.vis-cli:focus-visible{border-color:var(--vino);outline:2px solid var(--lila)}.vis-hechas{margin-top:16px}.vis-hechas ul{padding-left:18px;line-height:1.6}@media(max-width:640px){.vis-acciones{flex-direction:column}.vis-acciones .btn{width:100%;justify-content:center}}
 .art .ubi{margin-top:4px;font-size:.95em;color:#7a1f2b}
 .card.cb s{color:#888}
+/* Situación de la empresa */
+.sit-ks{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;margin-top:12px}
+.sit-k{background:#fff;border:1px solid var(--borde);border-left:6px solid var(--lila);border-radius:14px;padding:12px 14px}
+.sit-k.ok{border-left-color:var(--ok)}.sit-k.warn{border-left-color:var(--warn)}.sit-k.ko{border-left-color:var(--ko);color:inherit}
+.sit-k span{display:block;font-size:13px;color:var(--gris)}
+.sit-k b{display:block;font-size:26px;font-weight:600;font-variant-numeric:tabular-nums;margin:2px 0}
+.sit-k small{display:block;font-size:13px;line-height:1.4}.sit-k small b{display:inline;font-size:inherit;margin:0}
+.sit-ok{color:var(--ok)}
+.sit-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:12px}
+.sit-2 .card{min-width:0}.sit-2 h3{margin:0 0 4px;font-size:16px}
+.sit-g{position:relative;margin-top:8px}
+.sit-2 .tabla td.n,.sit-2 .tabla th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
