@@ -912,8 +912,8 @@ async function vistaAnalisis() {
   const columnas = (d) => {
     if (f.agrupar === 'linea') return [['Fecha', (r) => fec(r.fecha)], ['Albarán', (r) => h(r.serie + '/' + r.numero)], ['Cliente', (r) => h(r.cliente_nombre || r.cliente || '')], ['Artículo', (r) => (r.cod ? h(r.cod) + ' · ' : '') + h(r.descripcion || '')], ['Uds.', (r) => num(r.unidades)], ['Precio', (r) => eur(r.precio)], ['Dto.', (r) => (+r.dto ? num(r.dto) + ' %' : '')], ['Importe', (r) => eur(r.importe)], ...(d.ver_coste ? [['Coste', (r) => eur(r.coste)], ['Beneficio', (r) => eur((r.importe || 0) - (r.coste || 0))]] : []), ['Factura', (r) => h(r.factura || '')]]
     return [[AGRUPA.find((x) => x[0] === f.agrupar)[1].replace('Por ', '').replace(/^./, (c) => c.toUpperCase()), nomClave], ['Uds.', (r) => num(r.unidades)], ['Importe', (r) => eur(r.importe)],
-      ...(d.comparar_con ? [['Año anterior', (r) => eur(r.importe_ant)], ['Variación', (r) => varia(r.importe || 0, r.importe_ant || 0)]] : []),
-      ...(d.ver_coste ? [['Coste', (r) => eur(r.coste)], ['Beneficio', (r) => eur(r.beneficio)], ['Margen', (r) => (r.margen_pct != null ? num(r.margen_pct) + ' %' : '')]] : []),
+      ...(d.comparado_con ? [['Año anterior', (r) => eur(r.importe_ant)], ['Variación', (r) => varia(r.importe || 0, r.importe_ant || 0)]] : []),
+      ...(d.ver_coste ? [['Coste', (r) => eur(r.coste)], ['Beneficio', (r) => eur(r.beneficio)], ['Margen', (r) => (r.margen_pct != null ? num(r.margen_pct) + ' %' : '')], ...(d.comparado_con ? [['Margen año ant.', (r) => (r.margen_pct_ant != null ? num(r.margen_pct_ant) + ' %' : '')]] : [])] : []),
       ...(['cliente', 'articulo', 'documento'].includes(f.agrupar) ? [] : [['Clientes', (r) => num(r.clientes)]]), ['Última venta', (r) => fec(r.ultima)]]
   }
   const pide = (limite) => Nube.api('rpc/tn_ventas', 'POST', {
@@ -927,8 +927,8 @@ async function vistaAnalisis() {
       const d = await pide(200)
       if (t !== turno || !form.isConnected) return
       ult = d; const T = d.total || {}
-      $('#resumen').innerHTML = stat(eur(T.importe), 'Vendido sin IVA' + (d.comparar_con ? ' · año anterior ' + eur(T.importe_ant) + ' ' + varia(T.importe || 0, T.importe_ant || 0) : '')) + stat(num(T.unidades), 'Unidades') + stat(num(T.documentos), 'Albaranes y tickets') + stat(num(T.clientes), 'Clientes')
-        + (d.ver_coste ? stat(eur(T.beneficio), 'Beneficio · margen ' + (T.margen_pct != null ? num(T.margen_pct) + ' %' : '–')) : '')
+      $('#resumen').innerHTML = stat(eur(T.importe), 'Vendido sin IVA' + (d.comparado_con ? ' · año anterior ' + eur(T.importe_ant) + ' ' + varia(T.importe || 0, T.importe_ant || 0) : '')) + stat(num(T.unidades), 'Unidades') + stat(num(T.documentos), 'Albaranes y tickets') + stat(num(T.clientes), 'Clientes')
+        + (d.ver_coste ? stat(eur(T.beneficio), 'Beneficio · margen ' + (T.margen_pct != null ? num(T.margen_pct) + ' %' : '–') + (d.comparado_con && T.margen_pct_ant != null ? ' · año anterior ' + num(T.margen_pct_ant) + ' %' : '')) : '')
       const cols = columnas(d), dr = DRILL[f.agrupar]
       $('#tabla').innerHTML = d.filas.length ? `<table><tr>${cols.map((c) => `<th>${c[0]}</th>`).join('')}</tr>${d.filas.map((r, i) => `<tr class="${dr || f.agrupar === 'mes' ? 'clic' : ''}" data-i="${i}">${cols.map((c) => `<td>${c[1](r)}</td>`).join('')}</tr>`).join('')}</table>` : '<div class="card mut" style="border:0">No hay ventas con estos filtros.</div>'
       $('#mas').textContent = d.grupos > d.filas.length ? `Se muestran los ${d.filas.length} primeros de ${d.grupos}. Afine los filtros o descargue el Excel.` : ''
