@@ -161,7 +161,7 @@ const P = {
   ve(area) { const p = Nube.perfil; if (!p) return !Nube.token || Nube.token.user?.email === SUPA.email; if (p.sinPuesto) return false; return p.rol === 'gerente' || p.perms.some((x) => x.modulo === area && x.ver) },
   app(m) { const p = Nube.perfil; if (!p) return !Nube.token || Nube.token.user?.email === SUPA.email; if (p.sinPuesto) return false; if (m.no?.includes(p.rol)) return false; return !m.p || this.ve(m.p) },
 }
-const Personal = window.TNPersonal({ Nube, P, $, h, SVG, toast, pintarEstado, abrirIA, preguntar,
+const Personal = window.TNPersonal({ Nube, P, $, h, SVG, toast, pintarEstado, abrirIA, preguntar, valorarIA,
   apps: () => ['comerciales', 'horarios', 'tpv', 'guia'].filter((id) => MOD[id] && P.app(MOD[id])).map((id) => ({ id, n: MOD[id].n, d: MOD[id].d, href: '#/m/' + id })),
   preparar: (vista) => { cerrarModulo(); V.sage = false; V.vista = vista; dock() },
 })
@@ -675,9 +675,10 @@ function mostrarClave(email, clave) {
 }
 
 // ---------- IA acompañante ----------
-const IA = { hist: [], sesion: 0, ocupada: false }
+const IA = { hist: [], sesion: 0, ocupada: false, corrigiendo: null }
+function valorarIA(pregunta, respuesta, util, comentario) { return Nube.api('tn_ia_valoraciones', 'POST', { pregunta: String(pregunta).slice(0, 2000), respuesta: String(respuesta || '').slice(0, 8000), util, comentario: comentario ? String(comentario).slice(0, 1000) : null }) }
 function reiniciarIA() {
-  IA.hist = []; IA.sesion++; IA.ocupada = false
+  IA.hist = []; IA.sesion++; IA.ocupada = false; IA.corrigiendo = null
   const el = $('#ia'); el.hidden = true; el.innerHTML = ''; delete el.dataset.ok
 }
 function abrirIA() {
@@ -701,14 +702,24 @@ async function preguntar(q) {
   if (!(P.personal && P.ve('ia'))) return toast('Entra con un usuario con acceso al asistente')
   const sesion = IA.sesion
   IA.ocupada = true
-  const log = $('#ia-log'), inp = $('#ia-q'); inp.value = ''
+  const log = $('#ia-log'), inp = $('#ia-q'); inp.value = ''; inp.placeholder = 'Escriba o pulse 🎤 para hablar…'
+  const corr = IA.corrigiendo; IA.corrigiendo = null
+  if (corr) valorarIA(corr.q, corr.respuesta, false, q).catch((e) => toast('No se pudo guardar la corrección: ' + e.message))
   log.insertAdjacentHTML('beforeend', `<div class="msg u">${h(q)}</div><div class="msg a esp">Consultando…</div>`); log.scrollTop = log.scrollHeight
   const esp = log.lastElementChild
   try {
-    const r = await Nube.fn('tn-copiloto', { pregunta: q, historial: IA.hist })
+    const enviada = corr ? `No es lo que esperaba. Lo que quería: ${q}` : q
+    const r = await Nube.fn('tn-copiloto', { pregunta: enviada, historial: IA.hist })
     if (sesion !== IA.sesion) return
-    IA.hist.push({ role: 'user', content: q }, { role: 'assistant', content: r.respuesta }); IA.hist = IA.hist.slice(-12)
+    IA.hist.push({ role: 'user', content: enviada }, { role: 'assistant', content: r.respuesta }); IA.hist = IA.hist.slice(-12)
     esp.classList.remove('esp'); esp.innerHTML = h(r.respuesta).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>')
+      + '<div class="ia-val"><button type="button" class="btn sm sec" data-v="1" title="Buena respuesta" aria-label="Buena respuesta">👍</button><button type="button" class="btn sm sec" data-v="0" title="No es lo que esperaba" aria-label="No es lo que esperaba">👎</button></div>'
+    const val = esp.querySelector('.ia-val'), original = corr ? corr.q : q
+    val.onclick = async (e) => {
+      const b = e.target.closest('button'); if (!b) return
+      if (b.dataset.v === '1') { val.textContent = 'Gracias, lo tendré en cuenta.'; valorarIA(original, r.respuesta, true).catch(() => {}) }
+      else { IA.corrigiendo = { q: original, respuesta: r.respuesta }; val.textContent = 'Dígame o escriba qué esperaba y lo corrijo; lo apunto para la próxima vez.'; inp.placeholder = '¿Qué esperaba? Escríbalo o pulse 🎤'; inp.focus() }
+    }
   } catch (e) { if (sesion !== IA.sesion) return; esp.classList.remove('esp'); esp.textContent = 'No he podido responder: ' + e.message }
   finally { if (sesion === IA.sesion) IA.ocupada = false }
   log.scrollTop = log.scrollHeight

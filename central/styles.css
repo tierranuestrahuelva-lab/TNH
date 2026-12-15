@@ -119,6 +119,7 @@ ol li,ul li{margin:4px 0}
 .ia .msg.a{background:#f6f0f3;align-self:flex-start}.ia .msg.u{background:var(--vino);color:#fff;align-self:flex-end}
 .ia .msg.esp{opacity:.6;font-style:italic}
 .ia-sug{display:flex;flex-wrap:wrap;gap:6px}
+.ia-val{display:flex;gap:6px;margin-top:8px;font-style:normal}
 .ia-f{display:flex;gap:8px;padding:10px;border-top:1px solid var(--borde)}
 .ia-f input{flex:1;border:1.5px solid var(--borde);border-radius:10px;padding:9px}
 @media (min-width:900px){.ia{bottom:16px}}

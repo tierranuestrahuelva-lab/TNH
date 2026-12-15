@@ -1,6 +1,6 @@
 /* Espacio personal: preferencias voluntarias y compras que la persona revisa. */
 'use strict'
-window.TNPersonal = function ({ Nube, P, $, h, SVG, toast, preparar, pintarEstado, abrirIA, preguntar, apps = () => [] }) {
+window.TNPersonal = function ({ Nube, P, $, h, SVG, toast, preparar, pintarEstado, abrirIA, preguntar, valorarIA, apps = () => [] }) {
   const uid = () => Nube.token?.user?.id
   const puedeComprar = () => P.gerente || Nube.perfil?.perms?.some((p) => p.modulo === 'compras' && p.editar)
   const api = (...a) => Nube.api(...a)
@@ -23,7 +23,7 @@ window.TNPersonal = function ({ Nube, P, $, h, SVG, toast, preparar, pintarEstad
   const clave = (q) => q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[¿?¡!.,;:]/g, '').replace(/\s+/g, ' ').trim()
   const plano = (t) => String(t || '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/^\s*[-•]\s*/gm, '').replace(/#+\s*/g, '')
   const LETRA = 'tn-facil-letra', VOZ = 'tn-facil-voz'
-  let charla = [], ocupada = false, ultima = null
+  let charla = [], ocupada = false, ultima = null, corrigiendo = null
   const frecuentes = () => (Array.isArray(Nube.preferencias?.frecuentes) ? Nube.preferencias.frecuentes : [])
   async function guardarFrecuentes(lista) {
     lista = lista.sort((a, b) => (b.f - a.f) || (b.n - a.n) || String(b.u).localeCompare(String(a.u))).slice(0, 30)
@@ -56,16 +56,24 @@ window.TNPersonal = function ({ Nube, P, $, h, SVG, toast, preparar, pintarEstad
     const lista = sugerencias()
     caja.querySelectorAll('[data-facil-q]').forEach((b) => { b.onclick = () => consultar(lista[+b.dataset.facilQ]) })
   }
-  function pintarRespuesta(q, texto, error) {
+  function pintarRespuesta(q, texto, error, original) {
     const caja = $('#facil-respuesta'); caja.hidden = false
     const fijada = frecuentes().some((x) => x.f && clave(x.q) === clave(q))
     caja.innerHTML = `<p class="facil-p">Has preguntado: «${h(q)}»</p><div class="facil-a${error ? ' error' : ''}">${h(texto).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>')}</div>
-      ${error ? '' : `<div class="facil-acciones"><button type="button" class="facil-b" id="facil-repetir">Repetir en voz alta</button><button type="button" class="facil-b" id="facil-parar">Callar</button><button type="button" class="facil-b" id="facil-letra">Más letra</button>${RECUERDA.test(q) ? '' : `<button type="button" class="facil-b" id="facil-fijar">${fijada ? 'Quitar de mis preguntas' : 'Guardar en mis preguntas'}</button>`}<a class="facil-b" id="facil-wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(plano(texto))}">Mandar por WhatsApp</a></div>`}`
+      ${error ? '' : `<div class="facil-acciones"><button type="button" class="facil-b" id="facil-repetir">Repetir en voz alta</button><button type="button" class="facil-b" id="facil-parar">Callar</button><button type="button" class="facil-b" id="facil-letra">Más letra</button>${RECUERDA.test(q) ? '' : `<button type="button" class="facil-b" id="facil-fijar">${fijada ? 'Quitar de mis preguntas' : 'Guardar en mis preguntas'}</button>`}<a class="facil-b" id="facil-wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(plano(texto))}">Mandar por WhatsApp</a>${RECUERDA.test(q) ? '' : '<button type="button" class="facil-b" id="facil-bien">👍 Bien</button><button type="button" class="facil-b" id="facil-mal">👎 No es eso</button>'}</div>`}`
     caja.scrollIntoView({ behavior: 'smooth', block: 'start' })
     if (error) return
     $('#facil-repetir').onclick = () => leer(texto)
     $('#facil-parar').onclick = () => window.speechSynthesis?.cancel()
     $('#facil-letra').onclick = () => { const n = ((+localStorage.getItem(LETRA) || 0) + 1) % 3; localStorage.setItem(LETRA, n); $('.personal').dataset.letra = n }
+    if ($('#facil-bien')) $('#facil-bien').onclick = () => { $('#facil-bien').textContent = 'Gracias'; $('#facil-bien').disabled = true; valorarIA(original ?? q, texto, true).catch(() => {}) }
+    if ($('#facil-mal')) $('#facil-mal').onclick = () => {
+      corrigiendo = { q: original ?? q, respuesta: texto }
+      const t = 'Dime qué esperabas: pulsa el botón y habla, o escríbelo abajo. Lo corrijo y lo apunto para la próxima vez.'
+      $('#personal-micro-estado').textContent = t; $('#personal-q').placeholder = '¿Qué esperabas?'
+      if (localStorage.getItem(VOZ) !== '0') leer(t)
+      $('#facil-mic').scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
     if ($('#facil-fijar')) $('#facil-fijar').onclick = async () => { await aprender(q, !fijada); pintarSugerencias(); pintarRespuesta(q, texto) }
   }
   async function recordar(q) {
@@ -87,17 +95,21 @@ window.TNPersonal = function ({ Nube, P, $, h, SVG, toast, preparar, pintarEstad
     window.speechSynthesis?.cancel()
     if ($('#personal-q')) $('#personal-q').value = ''
     if (RECUERDA.test(q)) return recordar(q)
+    const corr = corrigiendo; corrigiendo = null
+    if ($('#personal-q')) $('#personal-q').placeholder = 'Por ejemplo: ¿qué debe Casa Luciano?'
+    if (corr) { if ($('#personal-micro-estado')) $('#personal-micro-estado').textContent = ''; valorarIA(corr.q, corr.respuesta, false, q).catch((e) => toast('No se pudo guardar la corrección: ' + e.message)) }
     ocupada = true; const usuario = uid()
     const caja = $('#facil-respuesta'); caja.hidden = false
     caja.innerHTML = `<p class="facil-p">Has preguntado: «${h(q)}»</p><div class="facil-a esperando">Un momento, lo estoy mirando…</div>`
     caja.scrollIntoView({ behavior: 'smooth', block: 'start' })
     try {
-      const r = await Nube.fn('tn-copiloto', { pregunta: q, historial: charla, modo: 'facil' })
+      const enviada = corr ? `No es lo que esperaba. Lo que quería: ${q}` : q
+      const r = await Nube.fn('tn-copiloto', { pregunta: enviada, historial: charla, modo: 'facil' })
       if (usuario !== uid()) return
-      charla.push({ role: 'user', content: q }, { role: 'assistant', content: r.respuesta }); charla = charla.slice(-8)
-      ultima = q; pintarRespuesta(q, r.respuesta)
+      charla.push({ role: 'user', content: enviada }, { role: 'assistant', content: r.respuesta }); charla = charla.slice(-8)
+      ultima = q; pintarRespuesta(q, r.respuesta, false, corr?.q)
       if (localStorage.getItem(VOZ) !== '0') leer(r.respuesta)
-      aprender(q)?.then(pintarSugerencias)
+      if (!corr) aprender(q)?.then(pintarSugerencias)
     } catch (e) { if (usuario === uid()) pintarRespuesta(q, 'No he podido responder: ' + e.message + '. Prueba otra vez dentro de un momento.', true) }
     finally { ocupada = false }
   }
@@ -154,7 +166,7 @@ window.TNPersonal = function ({ Nube, P, $, h, SVG, toast, preparar, pintarEstad
       const rows = await api('tn_preferencias?user_id=eq.' + usuario + '&select=inicio_sencillo,notas_ia,vocabulario')
       if (n !== generacion || usuario !== uid() || location.hash !== '#/personal') return
       const p = rows?.[0] || {}
-      $('#main').innerHTML = `<h1>Mi asistente</h1><p>Solo recuerda lo que escribas y guardes aquí. Puedes cambiarlo o borrarlo cuando quieras. Tus preferencias se usan en tus consultas y no se comparten con otros usuarios.</p><form id="personal-preferencias" class="card"><p><label><input type="checkbox" id="personal-sencillo" ${p.inicio_sencillo ? 'checked' : ''}> Usar el inicio sencillo</label></p><label for="personal-notas">Cómo quieres que te ayude</label><textarea id="personal-notas" rows="5" maxlength="1000" placeholder="Por ejemplo: respuestas cortas, con precios y fechas claros">${h(p.notas_ia || '')}</textarea><p class="mut">No guardes contraseñas. Los precios y las deudas siempre se consultan en Sage.</p><div class="row"><button class="btn">Guardar preferencias</button><button class="btn sec" type="button" id="personal-olvidar">Borrar recuerdos</button></div></form><div class="card" id="personal-vocabulario"></div><p><a href="#/">Volver al inicio</a></p>`
+      $('#main').innerHTML = `<h1>Mi asistente</h1><p>Solo recuerda lo que escribas y guardes aquí. Puedes cambiarlo o borrarlo cuando quieras. Tus preferencias se usan en tus consultas y no se comparten con otros usuarios.</p><form id="personal-preferencias" class="card"><p><label><input type="checkbox" id="personal-sencillo" ${p.inicio_sencillo ? 'checked' : ''}> Usar el inicio sencillo</label></p><label for="personal-notas">Cómo quieres que te ayude</label><textarea id="personal-notas" rows="5" maxlength="1000" placeholder="Por ejemplo: respuestas cortas, con precios y fechas claros">${h(p.notas_ia || '')}</textarea><p class="mut">No guardes contraseñas. Los precios y las deudas siempre se consultan en Sage.</p><div class="row"><button class="btn">Guardar preferencias</button><button class="btn sec" type="button" id="personal-olvidar">Borrar recuerdos</button></div></form><div class="card" id="personal-vocabulario"></div><div class="card" id="personal-retro"></div><p><a href="#/">Volver al inicio</a></p>`
       let voc = Array.isArray(p.vocabulario) ? p.vocabulario : []
       const pintarVoc = () => {
         $('#personal-vocabulario').innerHTML = `<h2>Cómo hablas</h2><p class="mut">Lo que la IA ha aprendido de cómo llamas a clientes, proveedores y vinos. Solo lo usa contigo.</p>` + (voc.length
@@ -165,6 +177,7 @@ window.TNPersonal = function ({ Nube, P, $, h, SVG, toast, preparar, pintarEstad
         try { await api('tn_preferencias?on_conflict=user_id', 'POST', { user_id: usuario, vocabulario: nuevo, actualizado: new Date().toISOString() }); voc = nuevo; if (usuario === uid()) Nube.preferencias = { ...(Nube.preferencias || {}), vocabulario: nuevo }; pintarVoc(); toast('Olvidado') } catch (err) { avisoError(err) }
       }
       pintarVoc()
+      pintarRetro(usuario, n)
       $('#personal-vocabulario').onclick = (e) => {
         const b = e.target.closest('button'); if (!b) return
         if (b.id === 'personal-voc-todo') { if (confirm('¿Olvidar todo lo aprendido?')) guardarVoc([]) } else if (b.dataset.voc) guardarVoc(voc.filter((_, i) => i !== Number(b.dataset.voc)))
@@ -176,6 +189,36 @@ window.TNPersonal = function ({ Nube, P, $, h, SVG, toast, preparar, pintarEstad
         try { await api('tn_preferencias?on_conflict=user_id', 'POST', datos); if (usuario === uid()) Nube.preferencias = { ...(Nube.preferencias || {}), ...datos }; toast('Preferencias guardadas') } catch (err) { avisoError(err) } finally { boton.disabled = false }
       }
     } catch (e) { if (usuario === uid()) $('#main').innerHTML = '<p>No se pudieron cargar las preferencias. Comprueba la conexión y vuelve a intentarlo.</p>' }
+  }
+  async function pintarRetro(usuario, n) {
+    const caja = () => (n === generacion && usuario === uid() ? $('#personal-retro') : null)
+    let filas = [], nombres = {}
+    try {
+      filas = await api('tn_ia_valoraciones?select=id,at,user_id,pregunta,respuesta,util,comentario,para_todos&order=at.desc&limit=80' + (P.gerente ? '' : '&user_id=eq.' + usuario))
+      if (P.gerente) (await api('tn_perfiles?select=user_id,nombre') || []).forEach((x) => (nombres[x.user_id] = x.nombre))
+    } catch (e) { if (caja()) caja().innerHTML = '<p class="mut">No se pudieron cargar las valoraciones.</p>'; return }
+    const pintar = () => {
+      if (!caja()) return
+      const malas = filas.filter((x) => !x.util).length
+      caja().innerHTML = `<h2>${P.gerente ? 'Lo que el equipo ha corregido a la IA' : 'Lo que has corregido a la IA'}</h2>
+        <p class="mut">Con 👍 y 👎 debajo de cada respuesta la IA aprende. ${P.gerente ? 'Cada corrección la usa con quien la hizo; si pulsa «Enseñar a todos», la aplica con todo el equipo.' : 'Tus correcciones solo las usa contigo.'}</p>
+        <p>${filas.length - malas} 👍 bien · ${malas} 👎 corregidas</p>` + (filas.length
+        ? `<ul class="list">${filas.map((x) => `<li><div>${x.util ? '👍 Bien:' : '👎 Corregida:'} <b>«${h(x.pregunta)}»</b>${P.gerente ? ` <span class="mut">· ${h(nombres[x.user_id] || '')}</span>` : ''} <span class="mut">· ${new Date(x.at).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })}</span></div>
+            ${x.comentario ? `<div>Esperaba: ${h(x.comentario)}</div>` : ''}${x.respuesta ? `<details><summary class="mut">Respuesta que dio</summary><div class="mut">${h(x.respuesta).replace(/\n/g, '<br>')}</div></details>` : ''}
+            <div class="row">${P.gerente && !x.util && x.comentario ? `<button class="btn sm ${x.para_todos ? '' : 'sec'}" type="button" data-todos="${x.id}">${x.para_todos ? '✔ Enseñado a todos (quitar)' : 'Enseñar a todos'}</button>` : ''}<button class="btn sm sec" type="button" data-borrar="${x.id}" >🗑 Borrar</button></div></li>`).join('')}</ul>`
+        : '<p>Todavía no hay valoraciones.</p>')
+    }
+    pintar()
+    if (!caja()) return
+    caja().onclick = async (e) => {
+      const b = e.target.closest('button'); if (!b) return
+      const id = +(b.dataset.todos || b.dataset.borrar), x = filas.find((f) => f.id === id); if (!x) return
+      try {
+        if (b.dataset.todos) { await api('tn_ia_valoraciones?id=eq.' + id, 'PATCH', { para_todos: !x.para_todos }); x.para_todos = !x.para_todos; toast(x.para_todos ? 'La IA lo aplicará con todo el equipo' : 'Ya no se aplica a todos') }
+        else if (confirm('¿Borrar esta valoración? La IA dejará de usarla.')) { await api('tn_ia_valoraciones?id=eq.' + id, 'DELETE'); filas = filas.filter((f) => f.id !== id); toast('Borrada') }
+        pintar()
+      } catch (err) { avisoError(err) }
+    }
   }
   async function compras() {
     preparar('miscompras')
