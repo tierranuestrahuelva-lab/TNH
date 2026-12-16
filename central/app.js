@@ -727,7 +727,7 @@ async function preguntar(q) {
     if (sesion !== IA.sesion) return
     IA.hist.push({ role: 'user', content: enviada }, { role: 'assistant', content: r.respuesta }); IA.hist = IA.hist.slice(-12)
     esp.classList.remove('esp'); esp.innerHTML = h(r.respuesta).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>')
-      + '<div class="ia-val"><button type="button" class="btn sm sec" data-v="1" title="Buena respuesta" aria-label="Buena respuesta">👍</button><button type="button" class="btn sm sec" data-v="0" title="No es lo que esperaba" aria-label="No es lo que esperaba">👎</button></div>'
+      + '<div class="ia-val"><button type="button" class="btn sm sec" data-v="1" title="Buena respuesta" aria-label="Buena respuesta">👍</button><button type="button" class="btn sm sec" data-v="0" title="No es lo que esperaba" aria-label="No es lo que esperaba">👎</button><a class="btn sm sec" target="_blank" rel="noopener" title="Mandar esta respuesta por WhatsApp" href="https://wa.me/?text=' + encodeURIComponent(r.respuesta.replace(/\*\*(.+?)\*\*/g, '$1')) + '">Mandar por WhatsApp</a></div>'
     const val = esp.querySelector('.ia-val'), original = corr ? corr.q : q
     val.onclick = async (e) => {
       const b = e.target.closest('button'); if (!b) return
