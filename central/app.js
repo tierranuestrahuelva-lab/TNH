@@ -326,6 +326,18 @@ function cerrarModulo() {
   V.mod = null; $('#marco').hidden = true; $('#main').hidden = false; $('#titulo').textContent = ''; $('#b-nueva').hidden = true; document.title = 'TN Central · Tierra Nuestra'
 }
 
+async function pintarAvisos() {
+  if (!P.personal || !['gerente', 'oficina'].includes(Nube.perfil.rol)) return
+  let a; try { a = await Nube.api('rpc/tn_avisos', 'POST', {}) } catch (e) { return }
+  const caja = $('#avisos'); if (!caja || !a) return
+  const hor = MOD.horarios && P.app(MOD.horarios) ? enlace(MOD.horarios) : null
+  const l = [
+    a.solicitudes > 0 && [hor, `${a.solicitudes} ${a.solicitudes === 1 ? 'solicitud' : 'solicitudes'} de Horarios por aprobar (vacaciones, permisos o correcciones de fichaje)`],
+    a.sin_salida > 0 && [hor, `${a.sin_salida} ${a.sin_salida === 1 ? 'jornada' : 'jornadas'} de la última semana sin fichar la salida`],
+    a.ia_mal > 0 && ['#/personal', `${a.ia_mal} ${a.ia_mal === 1 ? 'respuesta' : 'respuestas'} de la IA marcadas con 👎 esta semana: revíselas y enséñelas a todos si procede`],
+  ].filter(Boolean)
+  caja.innerHTML = l.length ? `<div class="card avisos"><b>Pendiente de revisar</b><ul>${l.map(([href, t]) => `<li>${href ? `<a href="${href}">${h(t)}</a>` : h(t)}</li>`).join('')}</ul></div>` : ''
+}
 function vistaInicio() {
   cerrarModulo(); V.sage = false; V.vista = null; dock()
   if (location.hash !== '#/completo' && Personal.ofrecer(vistaInicio)) return
@@ -343,10 +355,12 @@ function vistaInicio() {
     ${Nube.perfil?.sinPuesto ? '<div class="card" style="margin-top:12px"><b>Su usuario aún no tiene puesto asignado.</b><div class="mut">Pida al gerente que se lo asigne en «Equipo». <a href="#/cuenta">Mi cuenta</a></div></div>' : ''}
     <div class="busca"><input id="q" type="search" placeholder="Buscar vino o artículo: nombre, código de Sage o código de barras" autocomplete="off" enterkeyhint="search"><span class="busca-b"><button type="button" id="q-mic" title="Buscar hablando" aria-label="Buscar hablando">🎤</button><button type="button" id="q-cam" title="Leer código de barras con la cámara" aria-label="Leer código de barras">${SVG('barras')}</button></span></div>
     ${conIA() ? `<button class="ia-ini" id="q-ia">${SVG('ia')}<span><b>Pregunte a la IA</b><small>Pedidos, cobros, stock, reparto… por escrito o hablando</small></span></button>` : ''}
+    <div id="avisos"></div>
     <div id="res" class="res"></div>
     <div id="estado"></div>
     ${GRUPOS.map(([g, t]) => [t, MODULOS.filter((m) => m.g === g && P.app(m))]).filter(([, l]) => l.length).map(([t, l]) => `<h2>${t}</h2><div class="grid">${l.map((m) => `<a class="mod" href="${enlace(m)}" data-mod="${m.id}"><div class="e">${SVG(m.id)}</div><b>${h(m.n)}</b><span>${h(m.d)}</span></a>`).join('')}</div>`).join('')}
     <p class="mut" style="margin-top:26px">TN Central ${VERSION} · Los datos de Sage solo se leen: nada se modifica en Sage 50.</p>`
+  pintarAvisos()
   const q = $('#q'), res = $('#res')
   const pinta = () => {
     const v = q.value.trim()
