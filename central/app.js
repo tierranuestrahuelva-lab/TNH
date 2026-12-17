@@ -963,7 +963,7 @@ async function vistaAnalisis() {
         else { f[dr[0]] = r.clave; f.agrupar = dr[1] }
         LS.set('tn-central-filtros', FILTROS); vistaAnalisis()
       }))
-    } catch (e) { if (t === turno) $('#tabla').innerHTML = `<div class="card">No se pudieron calcular las ventas: ${h(/sin sesión/.test(e.message) ? 'su sesión ha caducado; vuelva a entrar.' : e.message)}</div>` }
+    } catch (e) { if (t === turno && form.isConnected) $('#tabla').innerHTML = `<div class="card">No se pudieron calcular las ventas: ${h(/sin sesión/.test(e.message) ? 'su sesión ha caducado; vuelva a entrar.' : e.message)}</div>` }
   }
   let esp
   const cambio = () => { const a = JSON.stringify(f); $$('input,select', form).forEach((el) => (f[el.name] = el.value)); if (JSON.stringify(f) === a) return; LS.set('tn-central-filtros', FILTROS); clearTimeout(esp); esp = setTimeout(cargar, 400) }
