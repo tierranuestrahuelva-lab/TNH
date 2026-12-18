@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#830040" />
+    <title>Condiciones de compra · Tierra Nuestra Huelva</title>
+    <meta name="description" content="La web permite preparar pedidos por WhatsApp o e-mail (tnh@tierranuestrahuelva.es). El equipo confirmará disponibilidad, entrega y pago por el canal elegido." />
+    <meta property="og:title" content="Condiciones de compra · Tierra Nuestra Huelva" />
+    <meta property="og:description" content="La web permite preparar pedidos por WhatsApp o e-mail (tnh@tierranuestrahuelva.es). El equipo confirmará disponibilidad, entrega y pago por el canal elegido." />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://www.tierranuestrahuelva.es/logo.svg" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <script type="module" crossorigin src="/assets/index-DhubvL_j.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/jsx-runtime-CWfbTMoW.js">
+    <link rel="modulepreload" crossorigin href="/assets/chunk-OB3PAWPO-DaPw20Ll.js">
+    <link rel="modulepreload" crossorigin href="/assets/estilo-CLS2-KbG.js">
+    <link rel="modulepreload" crossorigin href="/assets/BottleArt-BD9JV__o.js">
+    <link rel="modulepreload" crossorigin href="/assets/maridaje-CrneSwoO.js">
+    <link rel="modulepreload" crossorigin href="/assets/denominacion-AbRqVHAV.js">
+    <link rel="modulepreload" crossorigin href="/assets/ProductCard-CgonXwLg.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-DfoLoFAC.css">
+      <link rel="preload" as="fetch" crossorigin href="/catalog.json?v=mxssmfrx">
+      <link rel="canonical" href="https://www.tierranuestrahuelva.es/legal/condiciones" />
+    
+  </head>
+  <body>
+    <div id="root"><main id="main" style="max-width:900px;margin:0 auto;padding:24px;font-family:Arial,sans-serif;line-height:1.6;color:#302a2d">
+    <nav aria-label="Migas de pan"><a href="/">Inicio</a> › <span>Información legal</span> › <span>Condiciones de compra</span></nav>
+    <h1>Condiciones de compra</h1>
+    <p>La web permite preparar pedidos por WhatsApp o e-mail (tnh@tierranuestrahuelva.es). El equipo confirmará disponibilidad, entrega y pago por el canal elegido.</p><p>Tiene 14 días naturales para desistir de la compra; consulte «Derecho de desistimiento».</p><p>Los precios y existencias mostrados corresponden a la información disponible en el catálogo y pueden cambiar. Si un producto no está disponible, el equipo lo comunicará antes de confirmar el pedido.</p><p>El pago se acuerda con el equipo.</p><p>Titular: CONSTANTIN BECERRA S.L. · NIF B21295688.</p><p>Contacto: Tierra Nuestra Huelva, C/ Fernando el Católico, 34, 21003 Huelva · 959 541 579 · tnh@tierranuestrahuelva.es.</p>
+    <nav aria-label="Páginas legales"><ul><li><a href="/legal/aviso">Aviso legal</a></li><li><a href="/legal/privacidad">Privacidad</a></li><li><a href="/legal/cookies">Cookies y almacenamiento técnico</a></li><li><a href="/legal/condiciones">Condiciones de compra</a></li><li><a href="/legal/desistimiento">Derecho de desistimiento</a></li></ul></nav>
+  </main></div>
+    <script>
+      (() => {
+        const key = 'tn-chunk-reload'
+        const showFailure = () => {
+          const root = document.getElementById('root')
+          if (!root) return
+          const logo = root.querySelector('img')?.src || new URL('logo.svg', document.baseURI).href
+          root.innerHTML = `<main style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:32px;font-family:Arial,sans-serif;color:#302a2d;text-align:center"><img src="${logo}" alt="Tierra Nuestra" width="172" height="64" style="object-fit:contain"><h1 style="margin:0;font-family:Georgia,serif;font-size:32px;font-weight:500">No hemos podido cargar esta página</h1><button id="tn-load-retry" type="button" style="border:0;border-radius:999px;background:#830040;padding:13px 28px;color:white;font:inherit;cursor:pointer">Recargar</button></main>`
+          root.querySelector('#tn-load-retry')?.addEventListener('click', () => window.location.reload())
+        }
+        window.addEventListener('error', (event) => {
+          const script = event.target
+          if (!(script instanceof HTMLScriptElement) || script.type !== 'module') return
+          try {
+            if (sessionStorage.getItem(key)) {
+              showFailure()
+              return
+            }
+            sessionStorage.setItem(key, '1')
+            const url = new URL(window.location.href)
+            url.searchParams.set('__tn_chunk_retry', Date.now().toString())
+            window.location.replace(url.href)
+          } catch {
+            showFailure()
+          }
+        }, true)
+      })()
+    </script>
+  </body>
+</html>

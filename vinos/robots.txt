@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /caja
+Disallow: /cuenta
+Disallow: /favoritos
+Sitemap: https://www.tierranuestrahuelva.es/sitemap.xml
