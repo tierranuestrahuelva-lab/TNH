@@ -345,7 +345,7 @@ function vistaInicio() {
   const hora = new Date().getHours(), saludo = hora < 14 ? 'Buenos días' : hora < 21 ? 'Buenas tardes' : 'Buenas noches'
   if (P.comercial) {
     $('#main').innerHTML = `<div class="com-inicio"><p class="com-kicker">Tierra Nuestra · Mi día</p><h1>${saludo}, ${h(Nube.perfil.nombre.split(' ')[0])}</h1><p class="mut">¿Qué necesita hacer?</p>
-      <div class="com-accesos">${['horarios', 'comerciales'].filter((id) => P.app(MOD[id])).map((id) => `<a class="mod com-acceso" data-mod="${id}" href="${enlace(MOD[id])}"><div class="e">${SVG(id)}</div><b>${id === 'horarios' ? 'Horarios' : 'Comerciales'}</b><span>${id === 'horarios' ? 'Ver mis turnos y fichar' : 'Enviar catálogo · Clientes · Pedidos'}</span><strong>Entrar →</strong></a>`).join('')}</div>
+      <div class="com-accesos">${['horarios', 'comerciales'].filter((id) => P.app(MOD[id])).map((id) => `<a class="mod com-acceso" data-mod="${id}" href="${enlace(MOD[id])}"><div class="e">${SVG(id)}</div><b>${id === 'horarios' ? 'Horarios' : 'Comerciales'}</b><span>${id === 'horarios' ? 'Ver mis turnos y fichar' : 'Enviar catálogo · Clientes · Pedidos'}</span><strong>Entrar →</strong></a>`).join('')}${conIA() ? `<a class="mod com-acceso d-ia" href="#"><div class="e">${SVG('ia')}</div><b>Listados y presupuestos</b><span>Pídalos a la IA en la tarifa y el orden que quiera, y mándelos por WhatsApp o correo</span><strong>Pedir →</strong></a>` : ''}</div>
       <div class="com-aviso">Para enviar a clientes, use los botones <b>«Sin precios»</b> de Comerciales.</div></div>`
     return
   }
@@ -701,7 +701,7 @@ function abrirIA() {
     el.dataset.ok = 1
     el.innerHTML = `<div class="ia-cab"><b>${SVG('ia')} Asistente</b><button class="ico" id="ia-x" aria-label="Cerrar">✕</button></div>
       <div id="ia-log" class="ia-log"><div class="msg a">Pregúnteme por pedidos pendientes, cartera de cobros, compras por llegar, stock o reparto. Solo le enseño lo que su puesto puede ver y no cambio nada.</div>
-      <div class="ia-sug">${['¿Quién me debe dinero?', '¿Qué pedidos de venta faltan por servir?', '¿Qué pedidos de compra faltan por llegar?', '¿Qué falta por reponer?', '¿Cómo va el reparto hoy?'].map((t) => `<button class="btn sm sec">${t}</button>`).join('')}</div></div>
+      <div class="ia-sug">${(P.comercial ? ['Listado de tintos de Rioja en tarifa 5, de menor a mayor precio, para el cliente', 'Presupuesto en tarifa 5 de 12 Ramón Bilbao crianza y 6 Barbadillo Solear', '¿Qué ha comprado este año el Brujo de Mazagón?'] : ['¿Quién me debe dinero?', '¿Qué pedidos de venta faltan por servir?', '¿Qué pedidos de compra faltan por llegar?', '¿Qué falta por reponer?', '¿Cómo va el reparto hoy?']).map((t) => `<button class="btn sm sec">${t}</button>`).join('')}</div></div>
       <form id="ia-f" class="ia-f"><input id="ia-q" placeholder="Escriba o pulse 🎤 para hablar…" autocomplete="off"><button type="button" class="btn sec" id="ia-mic" title="Preguntar hablando" aria-label="Preguntar hablando">🎤</button><button class="btn">Enviar</button></form>`
     $('#ia-x').onclick = () => (el.hidden = true)
     $$('.ia-sug button', el).forEach((b) => (b.onclick = () => preguntar(b.textContent)))
@@ -710,6 +710,8 @@ function abrirIA() {
   }
   $('#ia-q').focus()
 }
+const paraEnviar = (t, negrita = '$1') => String(t).replace(/\n*Puede mandarlo con los botones[^\n]*/i, '').replace(/\*\*(.+?)\*\*/g, negrita).trim()
+const asuntoIA = (t) => (paraEnviar(t).split('\n').find((l) => l.trim()) || 'Tierra Nuestra Huelva').replace(/[*_]/g, '').slice(0, 90)
 async function preguntar(q) {
   q = String(q || '').trim(); if (!q) return
   if (IA.ocupada) return toast('Espera a que termine la consulta actual')
@@ -727,10 +729,11 @@ async function preguntar(q) {
     if (sesion !== IA.sesion) return
     IA.hist.push({ role: 'user', content: enviada }, { role: 'assistant', content: r.respuesta }); IA.hist = IA.hist.slice(-12)
     esp.classList.remove('esp'); esp.innerHTML = h(r.respuesta).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>')
-      + '<div class="ia-val"><button type="button" class="btn sm sec" data-v="1" title="Buena respuesta" aria-label="Buena respuesta">👍</button><button type="button" class="btn sm sec" data-v="0" title="No es lo que esperaba" aria-label="No es lo que esperaba">👎</button><a class="btn sm sec" target="_blank" rel="noopener" title="Mandar esta respuesta por WhatsApp" href="https://wa.me/?text=' + encodeURIComponent(r.respuesta.replace(/\*\*(.+?)\*\*/g, '$1')) + '">Mandar por WhatsApp</a></div>'
+      + '<div class="ia-val"><button type="button" class="btn sm sec" data-v="1" title="Buena respuesta" aria-label="Buena respuesta">👍</button><button type="button" class="btn sm sec" data-v="0" title="No es lo que esperaba" aria-label="No es lo que esperaba">👎</button><a class="btn sm sec" target="_blank" rel="noopener" title="Mandar esta respuesta por WhatsApp" href="https://wa.me/?text=' + encodeURIComponent(paraEnviar(r.respuesta, '*$1*')) + '">WhatsApp</a><a class="btn sm sec" title="Mandar esta respuesta por correo" href="mailto:?subject=' + encodeURIComponent(asuntoIA(r.respuesta)) + '&body=' + encodeURIComponent(paraEnviar(r.respuesta)) + '">Correo</a><button type="button" class="btn sm sec" data-copiar title="Copiar el texto">Copiar</button></div>'
     const val = esp.querySelector('.ia-val'), original = corr ? corr.q : q
     val.onclick = async (e) => {
       const b = e.target.closest('button'); if (!b) return
+      if ('copiar' in b.dataset) { try { await navigator.clipboard.writeText(paraEnviar(r.respuesta)); toast('Copiado: péguelo en WhatsApp o en el correo') } catch { toast('No se pudo copiar') } return }
       if (b.dataset.v === '1') { val.textContent = 'Gracias, lo tendré en cuenta.'; valorarIA(original, r.respuesta, true).catch(() => {}) }
       else { IA.corrigiendo = { q: original, respuesta: r.respuesta }; val.textContent = 'Dígame o escriba qué esperaba y lo corrijo; lo apunto para la próxima vez.'; inp.placeholder = '¿Qué esperaba? Escríbalo o pulse 🎤'; inp.focus() }
     }
