@@ -188,3 +188,64 @@ a.personal-tarjeta{text-decoration:none}
 .sit-2 .tabla td.n,.sit-2 .tabla th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .avisos{margin-top:12px;border-color:#e0b25b;background:#fffaf0}.avisos ul{margin:6px 0 0;padding-left:20px}.avisos li{margin:3px 0}
 .ia-val a.btn{text-decoration:none}
+/* Albaranes de regalo y destinatarios */
+.reg-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 12px}
+.reg-tab{background:#fff;color:var(--gris);border:1.5px solid var(--borde);border-radius:10px;padding:9px 14px;font-weight:600;cursor:pointer}
+.reg-tab.on{background:var(--vino);color:#fff;border-color:var(--vino)}
+.reg-stats{margin-bottom:10px}
+.reg-filtros .form{margin-top:0}
+.reg-tag-ko{background:#f8d7d4;color:#8a1c14}
+.reg-det-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.reg-form{display:grid;gap:12px}
+.reg-form h3{margin:0 0 10px;font-size:17px;color:var(--vino)}
+.reg-paso-cab{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.reg-paso-cab h3{margin:0}
+.reg-campo{margin-bottom:10px}
+.reg-campo label,.reg-form label,.reg-grid-2 label,.reg-grid-3 label{display:grid;gap:4px;font-size:14px;font-weight:600;color:var(--texto)}
+.reg-form input[type=text],.reg-form input[type=search],.reg-form input[type=date],.reg-form input[type=number],.reg-form select,.reg-form textarea,#reg-form-dest input,#reg-form-dest select,#reg-form-dest textarea{border:1.5px solid var(--borde);border-radius:10px;padding:9px 10px;font:inherit;font-weight:400;background:#fff;width:100%}
+.reg-form input:focus,.reg-form select:focus,.reg-form textarea:focus,#reg-form-dest input:focus,#reg-form-dest select:focus,#reg-form-dest textarea:focus{outline:0;border-color:var(--vino)}
+.reg-grid-3{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.reg-grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.reg-inline{display:flex;gap:8px;align-items:center}
+.reg-inline input{flex:1}
+.reg-sug{margin-top:4px;max-height:240px;overflow-y:auto}
+.reg-check{display:flex!important;align-items:center;gap:8px;margin-top:10px;font-weight:400!important;cursor:pointer}
+.reg-check input{width:18px;height:18px;margin:0}
+#reg-print-area{display:none}
+@media print{
+  @page{size:A4 portrait;margin:14mm}
+  html,body{background:#fff!important;color:#000!important;height:auto!important}
+  body>*:not(#reg-print-area){display:none!important}
+  #reg-print-area{display:block!important}
+  .reg-hoja{font-family:Fira,system-ui,sans-serif;color:#111;font-size:13px;line-height:1.45}
+  .reg-h-top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding-bottom:14px;border-bottom:2px solid #830040}
+  .reg-h-marca img{height:44px;display:block;margin-bottom:6px}
+  .reg-h-contacto{font-size:11px;color:#555;line-height:1.4}
+  .reg-h-doc{text-align:right}
+  .reg-h-kicker{font-family:FiraC,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#830040;font-size:12px}
+  .reg-h-num{font-size:22px;font-weight:600;color:#830040;margin:2px 0}
+  .reg-h-meta{font-size:12px;color:#333}
+  .reg-h-anulado{display:inline-block;margin-top:4px;padding:2px 10px;border:2px solid #c0262d;color:#c0262d;font-weight:700;letter-spacing:.1em}
+  .reg-h-cajas{display:grid;grid-template-columns:1.25fr 1fr;gap:14px;margin-top:16px}
+  .reg-h-caja{border:1px solid #d9c8d0;border-radius:8px;padding:12px 14px;background:#fff}
+  .reg-h-dest{border-left:4px solid #830040}
+  .reg-h-lbl{font-family:FiraC,sans-serif;text-transform:uppercase;letter-spacing:.1em;font-size:11px;color:#830040;margin-bottom:4px}
+  .reg-h-nom{font-size:16px;font-weight:600;margin-bottom:3px;color:#111}
+  .reg-h-tel{margin-top:5px;font-weight:600;font-size:14px}
+  .reg-h-sinprecio{margin-top:10px;font-size:11px;color:#6f6268;font-style:italic}
+  .reg-h-dedic{margin-top:14px;padding:10px 14px;border-left:4px solid #B771A0;background:#faf6f8;border-radius:0 8px 8px 0}
+  .reg-h-dedic p,.reg-h-obs p{margin:4px 0 0;font-size:13.5px}
+  .reg-h-tabla{width:100%;border-collapse:collapse;margin-top:16px}
+  .reg-h-tabla th,.reg-h-tabla td{padding:8px 10px;border-bottom:1px solid #e3d6dc;text-align:left;vertical-align:top}
+  .reg-h-tabla th{background:#f7eef2;color:#830040;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+  .reg-h-tabla .c-cant{width:64px;text-align:center}
+  .reg-h-tabla .c-obs{width:28%;color:#444}
+  .reg-h-tabla tfoot td{border-top:2px solid #830040;border-bottom:0;background:#faf6f8}
+  .reg-h-cod{font-size:11px;color:#6f6268;font-weight:400}
+  .reg-h-obs{margin-top:14px;padding:10px 14px;border:1px solid #e3d6dc;border-radius:8px}
+  .reg-h-firma{display:grid;grid-template-columns:1fr 1fr 170px;gap:16px;align-items:end;margin-top:26px;padding-top:14px;border-top:1px dashed #c8b6bf}
+  .reg-h-firma-campo span{display:block;font-size:11px;color:#555;margin-bottom:26px}
+  .reg-h-linea{border-bottom:1px solid #333}
+  .reg-h-firma-box{border:1px solid #c8b6bf;border-radius:6px;height:68px;padding:5px 8px;font-size:11px;color:#666}
+  .reg-h-pie{margin-top:18px;text-align:center;font-size:11px;color:#6f6268}
+}

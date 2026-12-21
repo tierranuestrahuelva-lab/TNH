@@ -38,6 +38,7 @@ const ICON = {
   equipo: '<circle cx="9" cy="8" r="3.5"/><path d="M2 21a7 7 0 0 1 14 0M16 4a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 4 7"/>',
   barras: '<path d="M3 5v14M6 5v14M10 5v14M13 5v14M17 5v14M21 5v14M8 5v14M19 5v14" stroke-width="1.4"/>',
   ia: '<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+  regalos: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7M7.5 8a2.5 2.5 0 1 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 1 1 0 5"/>',
   vino: '<path d="M10 2h4v4l2 3v12a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V9l2-3z"/><path d="M8 13h8"/>',
 }
 const GRUPOS = [
@@ -57,6 +58,7 @@ const MODULOS = [
   { id: 'clientes', c: 'Clientes', p: 'ventas', g: 'gestion', v: 1, n: 'Clientes', d: 'Fichas de Sage por vendedor, ruta y tarifa' },
   { id: 'precios', c: 'Precios', p: 'almacen', g: 'gestion', v: 1, n: 'Precios y stock', d: 'Tarifas, stock de tienda y nave, y lotes' },
   { id: 'tpv', p: 'tpv', g: 'venta', n: 'TPV tienda', d: 'Cobrar en tienda con lector, cámara y ticket', url: '../tpv/' },
+  { id: 'regalos', c: 'Regalos', p: null, no: ['comercial', 'almacen', 'repartidor'], g: 'venta', r: '#/regalos', n: 'Albaranes de regalo', d: 'Albaranes de envío sin tocar stock y base de datos de destinatarios' },
   { id: 'guia', p: null, no: ['repartidor', 'almacen'], g: 'venta', n: 'Guía de vinos', d: 'Fichas, precios PVP y asistente para el mostrador', url: '../guia/' },
   { id: 'vinos', p: null, no: ['repartidor', 'almacen'], g: 'venta', n: 'Web de vinos', d: 'Tienda online para clientes', url: '../vinos/' },
   { id: 'club', p: 'ventas', g: 'venta', n: 'Club de Vinos', d: 'Altas de socios y exportación a Sage', url: '../club/' },
@@ -129,6 +131,12 @@ const Nube = {
     if (!r.ok) throw new Error(await r.text())
     const t = await r.text(); return t ? JSON.parse(t) : null
   },
+  async apiRep(path, metodo = 'POST', datos) {
+    if (!(await this.renovar())) throw new Error('sin sesión')
+    const r = await fetch(SUPA.url + '/rest/v1/' + path, { method: metodo, headers: { apikey: SUPA.key, Authorization: 'Bearer ' + this.token.access_token, 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: datos === undefined ? undefined : JSON.stringify(datos) })
+    if (!r.ok) throw new Error(await r.text())
+    const t = await r.text(); return t ? JSON.parse(t) : []
+  },
   async lista(path, desde = 0, n = 100) {
     if (!(await this.renovar())) throw new Error('sin sesión')
     const r = await fetch(SUPA.url + '/rest/v1/' + path, { headers: { apikey: SUPA.key, Authorization: 'Bearer ' + this.token.access_token, Prefer: 'count=exact', 'Range-Unit': 'items', Range: `${desde}-${desde + n - 1}` } })
@@ -163,6 +171,9 @@ const P = {
 }
 const Personal = window.TNPersonal({ Nube, P, $, h, SVG, toast, pintarEstado, abrirIA, preguntar, valorarIA,
   apps: () => ['comerciales', 'horarios', 'tpv', 'guia'].filter((id) => MOD[id] && P.app(MOD[id])).map((id) => ({ id, n: MOD[id].n, d: MOD[id].d, href: '#/m/' + id })),
+  preparar: (vista) => { cerrarModulo(); V.sage = false; V.vista = vista; dock() },
+})
+const Regalos = window.TNRegalos({ Nube, P, $, $$, h, norm, hoy, toast,
   preparar: (vista) => { cerrarModulo(); V.sage = false; V.vista = vista; dock() },
 })
 
@@ -1075,6 +1086,7 @@ function ruta() {
   if (hs === '#/cambios') return vistaCambios()
   if (hs === '#/analisis') return vistaAnalisis()
   if (hs === '#/situacion') return vistaSituacion()
+  if (hs === '#/regalos') return Regalos.abrir()
   if (hs === '#/miscompras') return Personal.compras()
   vistaInicio()
 }
