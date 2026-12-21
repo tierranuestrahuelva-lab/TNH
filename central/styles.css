@@ -214,9 +214,9 @@ a.personal-tarjeta{text-decoration:none}
 #reg-print-area{display:none}
 @media print{
   @page{size:A4 portrait;margin:14mm}
-  html,body{background:#fff!important;color:#000!important;height:auto!important}
-  body>*:not(#reg-print-area){display:none!important}
-  #reg-print-area{display:block!important}
+  body.reg-imprimiendo{background:#fff!important;color:#000!important;height:auto!important}
+  body.reg-imprimiendo>*:not(#reg-print-area){display:none!important}
+  body.reg-imprimiendo #reg-print-area{display:block!important}
   .reg-hoja{font-family:Fira,system-ui,sans-serif;color:#111;font-size:13px;line-height:1.45}
   .reg-h-top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding-bottom:14px;border-bottom:2px solid #830040}
   .reg-h-marca img{height:44px;display:block;margin-bottom:6px}

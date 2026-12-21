@@ -95,7 +95,7 @@ const Nube = {
   async authUsuario(email, password) {
     const r = await fetch(SUPA.url + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: SUPA.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.trim().toLowerCase(), password }) })
     if (!r.ok) throw new Error('Correo o contraseña incorrectos')
-    reiniciarIA()
+    reiniciarIA(); Regalos?.reiniciar()
     const t = await r.json(); t.exp = Date.now() + t.expires_in * 1000; this.token = t
     await this.cargarPerfil()
   },
@@ -111,7 +111,7 @@ const Nube = {
     }
     return this.perfil
   },
-  salir() { this.token = null; this.perfil = null; this.preferencias = null; reiniciarIA(); MAE = null; localStorage.removeItem('tn-central-estado'); Object.values(marcos).forEach((f) => f.remove()); Object.keys(marcos).forEach((k) => delete marcos[k]) },
+  salir() { this.token = null; this.perfil = null; this.preferencias = null; reiniciarIA(); Regalos?.reiniciar(); MAE = null; localStorage.removeItem('tn-central-estado'); Object.values(marcos).forEach((f) => f.remove()); Object.keys(marcos).forEach((k) => delete marcos[k]) },
   async renovar() {
     const t = this.token
     if (!t) return false

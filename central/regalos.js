@@ -47,7 +47,7 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     destinatario_cp: '',
     destinatario_poblacion: '',
     destinatario_notas: '',
-    actualizar_ficha_dest: true,
+    actualizar_ficha_dest: false,
     lineas: [],
     dedicatoria: '',
     observaciones: '',
@@ -58,8 +58,8 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
 
   async function cargarDatos() {
     const [albs, dests] = await Promise.all([
-      Nube.api('tn_albaranes_regalo?select=*&order=fecha.desc,seq.desc&limit=1000'),
-      Nube.api('tn_destinatarios?select=*&activo=eq.true&order=nombre.asc&limit=2000'),
+      Nube.todas('tn_albaranes_regalo?select=*&order=fecha.desc,seq.desc'),
+      Nube.todas('tn_destinatarios?select=*&activo=eq.true&order=nombre.asc'),
     ])
     ST.albaranes = albs || []
     ST.destinatarios = dests || []
@@ -69,9 +69,7 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
   async function buscarClientesSage(q) {
     const t = limpiarPostgrest(q)
     if (t.length < 2) return []
-    const p = encodeURIComponent(`*${t}*`)
-    const path = `sage_clientes?select=cod,nombre,poblacion,telefono,nif&or=(nombre_n.ilike.${p},cod.ilike.${p},telefono.ilike.${p},poblacion.ilike.${p})&order=nombre.asc&limit=20`
-    return (await Nube.api(path)) || []
+    return (await Nube.api('rpc/tn_buscar_clientes_regalo', 'POST', { p_q: t })) || []
   }
 
   async function buscarArticulosSage(q) {
@@ -185,8 +183,14 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     const prevTitle = document.title
     const nombreDoc = `${alb.numero || 'Albaran-regalo'} - ${alb.destinatario_nombre || ''}`.trim()
     document.title = nombreDoc
+    document.body.classList.add('reg-imprimiendo')
+    let restaurado = false
     const restaurar = () => {
+      if (restaurado) return
+      restaurado = true
       document.title = prevTitle
+      document.body.classList.remove('reg-imprimiendo')
+      area.innerHTML = ''
       window.removeEventListener('afterprint', restaurar)
     }
     window.addEventListener('afterprint', restaurar)
@@ -464,10 +468,10 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
           <h3>4. Dedicatoria y observaciones</h3>
           <div class="reg-grid-2">
             <label>Dedicatoria / mensaje (sale destacada en el albarán)
-              <textarea id="rf-dedic" rows="3" placeholder="Ej. ¡Feliz Navidad! Un detalle de parte de...">${h(f.dedicatoria)}</textarea>
+              <textarea id="rf-dedic" rows="3" maxlength="1000" placeholder="Ej. ¡Feliz Navidad! Un detalle de parte de...">${h(f.dedicatoria)}</textarea>
             </label>
             <label>Observaciones de entrega (horario, portero, etc.)
-              <textarea id="rf-obs" rows="3" placeholder="Ej. Entregar por la mañana antes de las 14:00">${h(f.observaciones)}</textarea>
+              <textarea id="rf-obs" rows="3" maxlength="1000" placeholder="Ej. Entregar por la mañana antes de las 14:00">${h(f.observaciones)}</textarea>
             </label>
           </div>
           <div class="acc" style="margin-top:14px">
@@ -790,9 +794,15 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
 
   async function cambiarEstadoAlbaran(id, estado) {
     try {
-      await Nube.api('tn_albaranes_regalo?id=eq.' + encodeURIComponent(id), 'PATCH', { estado })
-      const a = ST.albaranes.find((x) => x.id === id)
-      if (a) a.estado = estado
+      const rows = await Nube.apiRep('tn_albaranes_regalo?id=eq.' + encodeURIComponent(id) + '&estado=neq.anulado', 'PATCH', { estado })
+      if (!rows || !rows.length) {
+        await cargarDatos()
+        toast('Este albarán ya estaba anulado y no se puede cambiar')
+        pintar()
+        return
+      }
+      const idx = ST.albaranes.findIndex((x) => x.id === id)
+      if (idx >= 0) ST.albaranes[idx] = rows[0]
       toast(estado === 'entregado' ? 'Marcado como entregado' : 'Marcado como pendiente')
       pintar()
     } catch (err) {
@@ -864,7 +874,7 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
             f.destinatario_direccion = d.direccion || ''
             f.destinatario_cp = d.cp || ''
             f.destinatario_poblacion = d.poblacion || ''
-            f.actualizar_ficha_dest = true
+            f.actualizar_ficha_dest = false
             pintar()
           }
         })
@@ -971,37 +981,14 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     if (!lineasLimpias.length) { toast('Añade al menos un artículo al albarán'); return }
 
     try {
-      let destId = f.destinatario_id
-      const datosDest = {
-        tipo: f.destinatario_tipo,
-        nombre: f.destinatario_nombre,
-        contacto: f.destinatario_contacto,
-        telefono: f.destinatario_telefono,
-        direccion: f.destinatario_direccion,
-        cp: f.destinatario_cp,
-        poblacion: f.destinatario_poblacion,
-      }
-      if (!destId) {
-        const [nuevoD] = await Nube.apiRep('tn_destinatarios', 'POST', datosDest)
-        if (nuevoD) {
-          destId = nuevoD.id
-          ST.destinatarios.push(nuevoD)
-          ST.destinatarios.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
-        }
-      } else if (f.actualizar_ficha_dest) {
-        const [updD] = await Nube.apiRep('tn_destinatarios?id=eq.' + encodeURIComponent(destId), 'PATCH', datosDest)
-        if (updD) {
-          const idx = ST.destinatarios.findIndex((x) => x.id === destId)
-          if (idx >= 0) ST.destinatarios[idx] = updD
-        }
-      }
-
       const payload = {
+        id: f.id || null,
         fecha: f.fecha,
         remitente_cod: f.remitente_cod || null,
         remitente_nombre: f.remitente_nombre,
         remitente_telefono: f.remitente_telefono,
-        destinatario_id: destId,
+        destinatario_id: f.destinatario_id || null,
+        actualizar_ficha_dest: !!f.actualizar_ficha_dest,
         destinatario_tipo: f.destinatario_tipo,
         destinatario_nombre: f.destinatario_nombre,
         destinatario_contacto: f.destinatario_contacto,
@@ -1015,16 +1002,23 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
         ref_venta: f.ref_venta,
       }
 
-      let guardado
-      if (f.id) {
-        const [upd] = await Nube.apiRep('tn_albaranes_regalo?id=eq.' + encodeURIComponent(f.id), 'PATCH', payload)
-        guardado = upd
-        const idx = ST.albaranes.findIndex((x) => x.id === f.id)
-        if (idx >= 0 && guardado) ST.albaranes[idx] = guardado
-      } else {
-        const [creado] = await Nube.apiRep('tn_albaranes_regalo', 'POST', payload)
-        guardado = creado
-        if (guardado) ST.albaranes.unshift(guardado)
+      const res = await Nube.api('rpc/tn_guardar_albaran_regalo', 'POST', { p_datos: payload })
+      const guardado = res?.albaran
+      const destRes = res?.destinatario
+
+      if (destRes) {
+        const idxD = ST.destinatarios.findIndex((x) => x.id === destRes.id)
+        if (idxD >= 0) ST.destinatarios[idxD] = destRes
+        else {
+          ST.destinatarios.push(destRes)
+          ST.destinatarios.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+        }
+      }
+
+      if (guardado) {
+        const idx = ST.albaranes.findIndex((x) => x.id === guardado.id)
+        if (idx >= 0) ST.albaranes[idx] = guardado
+        else ST.albaranes.unshift(guardado)
       }
 
       ST.form = null
@@ -1161,5 +1155,24 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     pintar()
   }
 
-  return { abrir, imprimirAlbaran }
+  function reiniciar() {
+    ST.tab = 'albaranes'
+    ST.albaranes = []
+    ST.destinatarios = []
+    ST.cargado = false
+    ST.qAlb = ''
+    ST.estadoAlb = 'todos'
+    ST.anoAlb = 'todos'
+    ST.qDest = ''
+    ST.tipoDest = 'todos'
+    ST.editAlb = null
+    ST.editDest = null
+    ST.histDestId = null
+    ST.detAlbId = null
+    ST.form = null
+    const area = $('#reg-print-area')
+    if (area) area.innerHTML = ''
+  }
+
+  return { abrir, imprimirAlbaran, reiniciar }
 }
