@@ -687,59 +687,96 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
 
   function parsearFilasPegadas(texto) {
     const src = String(texto || '')
-    const detectarSep = (s) => {
+    const esSep = (ch) => ch === '\t' || ch === ';' || ch === '|'
+    const splitConSep = (linea, sep) => {
+      const fila = []
+      let celda = ''
       let enComillas = false
+      for (let i = 0; i < linea.length; i++) {
+        const ch = linea[i]
+        if (enComillas) {
+          if (ch === '"') {
+            if (linea[i + 1] === '"') { celda += '"'; i++ }
+            else enComillas = false
+          } else if (ch === '\r') {
+            if (linea[i + 1] === '\n') i++
+            celda += ' '
+          } else if (ch === '\n') {
+            celda += ' '
+          } else {
+            celda += ch
+          }
+        } else if (ch === '"' && !celda.trim()) {
+          enComillas = true
+        } else if (sep && ch === sep) {
+          fila.push(celda.replace(/\s+/g, ' ').trim())
+          celda = ''
+        } else {
+          celda += ch
+        }
+      }
+      fila.push(celda.replace(/\s+/g, ' ').trim())
+      while (fila.length > 1 && !fila[fila.length - 1]) fila.pop()
+      return fila
+    }
+    const detectarSepLinea = (linea) => {
+      let enComillas = false
+      let inicioCelda = true
       let hasTab = false, hasSemi = false, hasPipe = false
-      for (let i = 0; i < s.length; i++) {
-        const ch = s[i]
-        if (ch === '"') {
-          if (enComillas && s[i + 1] === '"') { i++; continue }
-          enComillas = !enComillas
-        } else if (!enComillas) {
+      for (let i = 0; i < linea.length; i++) {
+        const ch = linea[i]
+        if (enComillas) {
+          if (ch === '"') {
+            if (linea[i + 1] === '"') { i++; continue }
+            enComillas = false
+          }
+        } else if (ch === '"' && inicioCelda) {
+          enComillas = true
+          inicioCelda = false
+        } else if (esSep(ch)) {
           if (ch === '\t') hasTab = true
           else if (ch === ';') hasSemi = true
           else if (ch === '|') hasPipe = true
+          inicioCelda = true
+        } else if (ch !== ' ') {
+          inicioCelda = false
         }
       }
       return hasTab ? '\t' : hasSemi ? ';' : hasPipe ? '|' : null
     }
-    const sep = detectarSep(src)
-    const filas = []
-    let fila = []
-    let celda = ''
+
+    const registros = []
+    let reg = ''
     let enComillas = false
+    let inicioCelda = true
     for (let i = 0; i < src.length; i++) {
       const ch = src[i]
       if (enComillas) {
+        reg += ch
         if (ch === '"') {
-          if (src[i + 1] === '"') { celda += '"'; i++ }
+          if (src[i + 1] === '"') { reg += '"'; i++ }
           else enComillas = false
-        } else if (ch === '\r') {
-          if (src[i + 1] === '\n') i++
-          celda += ' '
-        } else if (ch === '\n') {
-          celda += ' '
-        } else {
-          celda += ch
         }
-      } else if (ch === '"' && !celda.trim()) {
+      } else if (ch === '"' && inicioCelda) {
         enComillas = true
-      } else if (sep && ch === sep) {
-        fila.push(celda.replace(/\s+/g, ' ').trim())
-        celda = ''
+        inicioCelda = false
+        reg += ch
       } else if (ch === '\r' || ch === '\n') {
         if (ch === '\r' && src[i + 1] === '\n') i++
-        fila.push(celda.replace(/\s+/g, ' ').trim())
-        if (fila.some(Boolean)) filas.push(fila)
-        fila = []
-        celda = ''
+        if (reg.trim()) registros.push(reg)
+        reg = ''
+        inicioCelda = true
       } else {
-        celda += ch
+        if (esSep(ch)) inicioCelda = true
+        else if (ch !== ' ') inicioCelda = false
+        reg += ch
       }
     }
-    fila.push(celda.replace(/\s+/g, ' ').trim())
-    if (fila.some(Boolean)) filas.push(fila)
-    return filas
+    if (reg.trim()) registros.push(reg)
+
+    return registros
+      .map((linea) => splitConSep(linea, detectarSepLinea(linea)))
+      .filter((fila) => fila.some(Boolean))
   }
 
   function parsearLineasDestinatarios(texto) {
