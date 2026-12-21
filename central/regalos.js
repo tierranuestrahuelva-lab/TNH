@@ -685,12 +685,67 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
       </form>`
   }
 
+  function parsearFilasPegadas(texto) {
+    const src = String(texto || '')
+    const detectarSep = (s) => {
+      let enComillas = false
+      let hasTab = false, hasSemi = false, hasPipe = false
+      for (let i = 0; i < s.length; i++) {
+        const ch = s[i]
+        if (ch === '"') {
+          if (enComillas && s[i + 1] === '"') { i++; continue }
+          enComillas = !enComillas
+        } else if (!enComillas) {
+          if (ch === '\t') hasTab = true
+          else if (ch === ';') hasSemi = true
+          else if (ch === '|') hasPipe = true
+        }
+      }
+      return hasTab ? '\t' : hasSemi ? ';' : hasPipe ? '|' : null
+    }
+    const sep = detectarSep(src)
+    const filas = []
+    let fila = []
+    let celda = ''
+    let enComillas = false
+    for (let i = 0; i < src.length; i++) {
+      const ch = src[i]
+      if (enComillas) {
+        if (ch === '"') {
+          if (src[i + 1] === '"') { celda += '"'; i++ }
+          else enComillas = false
+        } else if (ch === '\r') {
+          if (src[i + 1] === '\n') i++
+          celda += ' '
+        } else if (ch === '\n') {
+          celda += ' '
+        } else {
+          celda += ch
+        }
+      } else if (ch === '"' && !celda.trim()) {
+        enComillas = true
+      } else if (sep && ch === sep) {
+        fila.push(celda.replace(/\s+/g, ' ').trim())
+        celda = ''
+      } else if (ch === '\r' || ch === '\n') {
+        if (ch === '\r' && src[i + 1] === '\n') i++
+        fila.push(celda.replace(/\s+/g, ' ').trim())
+        if (fila.some(Boolean)) filas.push(fila)
+        fila = []
+        celda = ''
+      } else {
+        celda += ch
+      }
+    }
+    fila.push(celda.replace(/\s+/g, ' ').trim())
+    if (fila.some(Boolean)) filas.push(fila)
+    return filas
+  }
+
   function parsearLineasDestinatarios(texto) {
     const out = []
-    const lineas = String(texto || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
-    lineas.forEach((linea, idx) => {
-      const sep = linea.includes('\t') ? '\t' : linea.includes(';') ? ';' : linea.includes('|') ? '|' : null
-      const partes = (sep ? linea.split(sep) : [linea]).map((p) => p.trim())
+    const filas = parsearFilasPegadas(texto)
+    filas.forEach((partes, idx) => {
       const primera = norm(partes[0] || '')
       if (idx === 0 && ['nombre', 'destinatario', 'cliente', 'empresa', 'razon social'].includes(primera)) return
       if (!partes[0]) return
@@ -918,7 +973,7 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     if (!l || !$('#reg-form-lote')) return
     l.remitente_nombre = $('#rl-rem-nom')?.value.trim() || ''
     l.remitente_telefono = $('#rl-rem-tel')?.value.trim() || ''
-    l.fecha = $('#rl-fecha')?.value || hoy()
+    l.fecha = $('#rl-fecha')?.value || ''
     l.ref_venta = $('#rl-ref')?.value.trim() || ''
     l.dedicatoria = $('#rl-dedic')?.value.trim() || ''
     l.observaciones = $('#rl-obs')?.value.trim() || ''
@@ -1520,15 +1575,28 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     }
 
     const bLibre = $('#rl-art-libre-add')
+    const iLibre = $('#rl-art-libre')
     if (bLibre) {
       bLibre.onclick = () => {
-        const nom = $('#rl-art-libre')?.value.trim()
+        const nom = iLibre?.value.trim()
         if (!nom) return
         leerLoteActual()
         l.lineas.push({ cod: '', nombre: nom, cantidad: 1, nota: '' })
         pintar()
+        const il2 = $('#rl-art-libre'); if (il2) il2.focus()
       }
     }
+    if (iLibre && bLibre) {
+      iLibre.onkeydown = (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          bLibre.click()
+        }
+      }
+    }
+    ;[qRem, qArt, $('#rl-dest-q')].forEach((inp) => {
+      if (inp) inp.onkeydown = (e) => { if (e.key === 'Enter') e.preventDefault() }
+    })
     $$('.rl-lin-cant').forEach((inp) => {
       inp.onchange = () => {
         const i = Number(inp.dataset.idx)
@@ -1648,6 +1716,7 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     const guardarLote = async (imprimirDespues) => {
       if (ST.guardandoLote) return
       leerLoteActual()
+      if (!l.fecha) { toast('Indica la fecha de los albaranes'); $('#rl-fecha')?.focus(); return }
       if (!l.remitente_nombre) { toast('Escribe quién envía el regalo'); $('#rl-rem-nom')?.focus(); return }
       if (!l.lineas.length) { toast('Añade al menos un artículo para cada caja'); $('#rl-art-q')?.focus(); return }
       if (!l.destinatarios.length) { toast('Añade al menos un destinatario al lote'); $('#rl-pegar')?.focus(); return }
