@@ -793,7 +793,7 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
       let poblacion = ''
       let contacto = ''
       if (partes.length === 2) {
-        if (/^[+\d\s().-]{6,}$/.test(partes[1])) telefono = partes[1]
+        if (/^[+\d\s()./-]+$/.test(partes[1]) && partes[1].replace(/\D/g, '').length >= 6) telefono = partes[1]
         else direccion = partes[1]
       } else if (partes.length >= 3) {
         telefono = partes[1] || ''
