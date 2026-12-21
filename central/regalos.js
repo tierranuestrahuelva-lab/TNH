@@ -17,6 +17,10 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     histDestId: null,   // id del destinatario con historial abierto
     detAlbId: null,     // id del albarán desplegado
     form: null,         // borrador del formulario de albarán
+    lote: null,         // borrador de envío múltiple (lote)
+    selAlb: new Set(),  // ids seleccionados para imprimir en bloque
+    ultimoLote: null,   // ids recién generados en el último lote
+    guardandoLote: false,
   }
 
   const puede = () => {
@@ -82,17 +86,24 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     return (await Nube.api(path)) || []
   }
 
-  function imprimirAlbaran(alb) {
-    let area = $('#reg-print-area')
-    if (!area) {
-      area = document.createElement('div')
-      area.id = 'reg-print-area'
-      document.body.appendChild(area)
-    }
+  const nuevoLote = () => ({
+    fecha: hoy(),
+    remitente_cod: '',
+    remitente_nombre: '',
+    remitente_telefono: '',
+    ref_venta: '',
+    lineas: [],
+    dedicatoria: '',
+    observaciones: '',
+    destinatarios: [],
+    textoPegado: '',
+  })
+
+  function renderHojaImpresion(alb) {
     const lineas = Array.isArray(alb.lineas) ? alb.lineas : []
     const totalUds = lineas.reduce((s, l) => s + (Number(l.cantidad) || 0), 0)
     const dirLinea2 = [alb.destinatario_cp, alb.destinatario_poblacion].filter(Boolean).join(' ')
-    area.innerHTML = `
+    return `
       <div class="reg-hoja">
         <div class="reg-h-top">
           <div class="reg-h-marca">
@@ -179,9 +190,23 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
           Tierra Nuestra Huelva · Albarán de entrega de regalo (sin precios) · ${h(alb.numero || '')}
         </div>
       </div>`
+  }
+
+  function imprimirAlbaranes(lista) {
+    const albs = (lista || []).filter(Boolean)
+    if (!albs.length) return
+    let area = $('#reg-print-area')
+    if (!area) {
+      area = document.createElement('div')
+      area.id = 'reg-print-area'
+      document.body.appendChild(area)
+    }
+    area.innerHTML = albs.map(renderHojaImpresion).join('')
 
     const prevTitle = document.title
-    const nombreDoc = `${alb.numero || 'Albaran-regalo'} - ${alb.destinatario_nombre || ''}`.trim()
+    const nombreDoc = albs.length === 1
+      ? `${albs[0].numero || 'Albaran-regalo'} - ${albs[0].destinatario_nombre || ''}`.trim()
+      : `Lote regalos ${albs[0].numero || ''} a ${albs[albs.length - 1].numero || ''} (${albs.length})`
     document.title = nombreDoc
     document.body.classList.add('reg-imprimiendo')
     let restaurado = false
@@ -198,6 +223,10 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
       window.print()
       setTimeout(restaurar, 1500)
     }, 60)
+  }
+
+  function imprimirAlbaran(alb) {
+    imprimirAlbaranes(alb ? [alb] : [])
   }
 
   function filtrarAlbaranes() {
@@ -243,10 +272,12 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
   }
 
   function renderTabs() {
+    const nLote = ST.lote?.destinatarios?.length || 0
     return `
       <div class="reg-tabs" role="tablist">
         <button type="button" class="reg-tab ${ST.tab === 'albaranes' ? 'on' : ''}" data-tab="albaranes">Albaranes (${ST.albaranes.length})</button>
         <button type="button" class="reg-tab ${ST.tab === 'nuevo' ? 'on' : ''}" data-tab="nuevo">${ST.form?.id ? 'Editar ' + h(ST.form.numero) : '+ Nuevo albarán'}</button>
+        <button type="button" class="reg-tab ${ST.tab === 'lote' ? 'on' : ''}" data-tab="lote">Envío múltiple (lote)${nLote ? ` (${nLote})` : ''}</button>
         <button type="button" class="reg-tab ${ST.tab === 'destinatarios' ? 'on' : ''}" data-tab="destinatarios">Destinatarios (${ST.destinatarios.length})</button>
       </div>`
   }
@@ -265,6 +296,12 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
         ? '<span class="tag reg-tag-ko">Anulado</span>'
         : '<span class="tag warn">Pendiente</span>'
 
+    const nSel = lista.filter((a) => ST.selAlb.has(a.id)).length
+    const todosSel = lista.length > 0 && nSel === lista.length
+    const loteReciente = ST.ultimoLote?.length
+      ? ST.ultimoLote.map((id) => ST.albaranes.find((a) => a.id === id)).filter(Boolean)
+      : []
+
     return `
       <div class="estado reg-stats">
         <div class="stat"><b>${nEsteAno}</b><span>Albaranes en ${anoActual}</span></div>
@@ -272,6 +309,15 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
         <div class="stat"><b>${nEnt}</b><span>Entregados</span></div>
         <div class="stat"><b>${ST.destinatarios.length}</b><span>Destinatarios guardados</span></div>
       </div>
+
+      ${loteReciente.length ? `
+        <div class="card reg-lote-banner">
+          <div><b>Lote generado:</b> ${loteReciente.length} albaranes (${h(loteReciente[0].numero)} a ${h(loteReciente[loteReciente.length - 1].numero)})</div>
+          <div class="acc" style="margin-top:0">
+            <button type="button" class="btn sm" id="reg-print-ultimo-lote">Imprimir los ${loteReciente.length} albaranes de golpe</button>
+            <button type="button" class="btn sm sec" id="reg-cerrar-banner">Cerrar</button>
+          </div>
+        </div>` : ''}
 
       <div class="card reg-filtros">
         <div class="form filtros">
@@ -287,17 +333,20 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
             ${anos.map((y) => `<option value="${y}" ${ST.anoAlb === y ? 'selected' : ''}>${y}</option>`).join('')}
           </select>
           <button type="button" class="btn" id="reg-btn-nuevo">+ Nuevo albarán</button>
+          <button type="button" class="btn sec" id="reg-btn-lote">Envío múltiple (lote)</button>
+          ${nSel ? `<button type="button" class="btn" id="reg-btn-print-sel">Imprimir seleccionados (${nSel})</button>` : ''}
         </div>
       </div>
 
       ${lista.length === 0 ? `
         <div class="card" style="margin-top:10px">
-          <p class="mut" style="margin:0">${ST.albaranes.length ? 'No hay albaranes que coincidan con esa búsqueda.' : 'Todavía no hay albaranes de regalo. Pulsa «+ Nuevo albarán» para crear el primero.'}</p>
+          <p class="mut" style="margin:0">${ST.albaranes.length ? 'No hay albaranes que coincidan con esa búsqueda.' : 'Todavía no hay albaranes de regalo. Pulsa «+ Nuevo albarán» o «Envío múltiple (lote)» para empezar.'}</p>
         </div>` : `
         <div class="tabla">
           <table>
             <thead>
               <tr>
+                <th style="width:34px"><input type="checkbox" id="reg-sel-all" class="reg-chk" aria-label="Seleccionar todos" ${todosSel ? 'checked' : ''} /></th>
                 <th>Número</th>
                 <th>Fecha</th>
                 <th>Remitente (quién regala)</th>
@@ -316,6 +365,7 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
                 const abierto = ST.detAlbId === a.id
                 return `
                   <tr class="clic ${a.estado === 'anulado' ? 'baja' : ''}" data-alb-ver="${h(a.id)}">
+                    <td><input type="checkbox" class="reg-chk reg-sel-one" data-id="${h(a.id)}" aria-label="Seleccionar ${h(a.numero)}" ${ST.selAlb.has(a.id) ? 'checked' : ''} /></td>
                     <td style="white-space:nowrap"><b>${h(a.numero)}</b>${a.ref_venta ? `<div class="mut">Ref. ${h(a.ref_venta)}</div>` : ''}</td>
                     <td style="white-space:nowrap">${h(fmtFecha(a.fecha))}</td>
                     <td><b>${h(a.remitente_nombre)}</b>${a.remitente_cod ? `<div class="mut">Sage ${h(a.remitente_cod)}</div>` : ''}</td>
@@ -330,7 +380,7 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
                   </tr>
                   ${abierto ? `
                     <tr class="det">
-                      <td colspan="7">
+                      <td colspan="8">
                         <div class="reg-det-grid">
                           <div>
                             <b>Destinatario:</b> ${h(a.destinatario_nombre)} (${a.destinatario_tipo === 'empresa' ? 'Empresa' : 'Particular'})<br />
@@ -635,6 +685,195 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
       </form>`
   }
 
+  function parsearLineasDestinatarios(texto) {
+    const out = []
+    const lineas = String(texto || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+    lineas.forEach((linea, idx) => {
+      const sep = linea.includes('\t') ? '\t' : linea.includes(';') ? ';' : linea.includes('|') ? '|' : null
+      const partes = (sep ? linea.split(sep) : [linea]).map((p) => p.trim())
+      const primera = norm(partes[0] || '')
+      if (idx === 0 && ['nombre', 'destinatario', 'cliente', 'empresa', 'razon social'].includes(primera)) return
+      if (!partes[0]) return
+      let nombre = partes[0]
+      let telefono = ''
+      let direccion = ''
+      let cp = ''
+      let poblacion = ''
+      let contacto = ''
+      if (partes.length === 2) {
+        if (/^[+\d\s().-]{6,}$/.test(partes[1])) telefono = partes[1]
+        else direccion = partes[1]
+      } else if (partes.length >= 3) {
+        telefono = partes[1] || ''
+        direccion = partes[2] || ''
+        cp = partes[3] || ''
+        poblacion = partes[4] || ''
+        contacto = partes[5] || ''
+      }
+      out.push({
+        destinatario_id: null,
+        tipo: 'particular',
+        nombre,
+        contacto,
+        telefono,
+        direccion,
+        cp,
+        poblacion,
+        observaciones: '',
+      })
+    })
+    return out
+  }
+
+  function renderFormLote() {
+    if (!ST.lote) ST.lote = nuevoLote()
+    const l = ST.lote
+    const nDest = l.destinatarios.length
+    return `
+      <form id="reg-form-lote" class="reg-form">
+        <div class="card">
+          <h2>Envío múltiple (lote)</h2>
+          <p class="mut" style="margin:0 0 10px">Un solo remitente y la misma composición de caja/artículos para varios destinatarios (hasta 200). Crea un albarán correlativo por dirección y guarda los destinatarios nuevos automáticamente.</p>
+          <div class="reg-grid-2">
+            <div>
+              <label>Buscar cliente en Sage 50 (remitente)
+                <input id="rl-rem-q" type="search" autocomplete="off" placeholder="Escribe nombre o código de cliente..." />
+              </label>
+              <div id="rl-rem-sug" class="sug reg-sug"></div>
+            </div>
+            <div>
+              <label>Fecha de los albaranes
+                <input id="rl-fecha" type="date" value="${h(l.fecha)}" required />
+              </label>
+            </div>
+          </div>
+          <div class="reg-grid-3" style="margin-top:8px">
+            <label>Nombre del remitente *
+              <input id="rl-rem-nom" type="text" value="${h(l.remitente_nombre)}" required placeholder="Empresa o particular que compra el regalo" />
+            </label>
+            <label>Teléfono remitente
+              <input id="rl-rem-tel" type="text" value="${h(l.remitente_telefono)}" placeholder="Opcional" />
+            </label>
+            <label>Ref. factura / ticket Sage (común)
+              <input id="rl-ref" type="text" value="${h(l.ref_venta)}" placeholder="Ej. FAC-2026/1234 (opcional)" />
+            </label>
+          </div>
+          ${l.remitente_cod ? `<div class="mut" style="margin-top:6px">Cliente Sage vinculado: <b>${h(l.remitente_cod)}</b> <button type="button" class="btn sm sec" id="rl-rem-limpiar" style="margin-left:6px">Desvincular</button></div>` : ''}
+        </div>
+
+        <div class="card" style="margin-top:10px">
+          <h2>2. Contenido de cada caja / regalo (sin tocar stock en Sage 50)</h2>
+          <div class="reg-grid-2">
+            <div>
+              <label>Añadir vino, estuche o artículo de Sage 50
+                <input id="rl-art-q" type="search" autocomplete="off" placeholder="Buscar por nombre, bodega, código o EAN..." />
+              </label>
+              <div id="rl-art-sug" class="sug reg-sug"></div>
+            </div>
+            <div>
+              <label>O añadir artículo / estuche manual
+                <div class="reg-inline">
+                  <input id="rl-art-libre" type="text" placeholder="Ej. Caja italiana 3 botellas" />
+                  <button type="button" class="btn sec" id="rl-art-libre-add">+ Añadir</button>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          ${l.lineas.length ? `
+            <div class="tabla" style="margin-top:10px">
+              <table>
+                <thead><tr><th style="width:90px">Uds.</th><th>Artículo (en cada caja)</th><th>Detalle opcional</th><th style="width:60px"></th></tr></thead>
+                <tbody>
+                  ${l.lineas.map((it, idx) => `
+                    <tr>
+                      <td><input type="number" min="1" step="1" class="rl-lin-cant" data-idx="${idx}" value="${h(it.cantidad)}" /></td>
+                      <td><b>${h(it.nombre)}</b>${it.cod ? `<div class="mut">Cód. ${h(it.cod)}</div>` : ''}</td>
+                      <td><input type="text" class="rl-lin-nota" data-idx="${idx}" value="${h(it.nota || '')}" placeholder="Ej. Estuche madera, envuelto..." /></td>
+                      <td><button type="button" class="btn sm pel rl-lin-del" data-idx="${idx}" title="Quitar">✕</button></td>
+                    </tr>`).join('')}
+                </tbody>
+              </table>
+            </div>` : '<p class="mut" style="margin:10px 0 0">Añade los artículos que lleva cada caja (por ejemplo 1 caja italiana + los 3 vinos).</p>'}
+
+          <div class="reg-grid-2" style="margin-top:12px">
+            <label>Dedicatoria común (sale en todos los albaranes)
+              <textarea id="rl-dedic" rows="2" maxlength="1000" placeholder="Ej. Felices Fiestas de parte de todo el equipo...">${h(l.dedicatoria)}</textarea>
+            </label>
+            <label>Observaciones de entrega comunes (opcional)
+              <textarea id="rl-obs" rows="2" maxlength="1000" placeholder="Ej. Entregar antes del viernes...">${h(l.observaciones)}</textarea>
+            </label>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:10px">
+          <h2>3. Destinatarios del lote (${nDest})</h2>
+          <div class="reg-grid-2">
+            <div>
+              <label>Añadir destinatario ya guardado
+                <input id="rl-dest-q" type="search" autocomplete="off" placeholder="Buscar en tu base de destinatarios..." />
+              </label>
+              <div id="rl-dest-sug" class="sug reg-sug"></div>
+            </div>
+            <div>
+              <label>Pegar lista desde Excel o texto (una línea por destinatario)
+                <textarea id="rl-pegar" rows="3" placeholder="Pega columnas de Excel o usa ; entre datos:&#10;Nombre ; Teléfono ; Dirección ; CP ; Población ; Contacto">${h(l.textoPegado || '')}</textarea>
+              </label>
+              <div class="acc" style="margin-top:6px">
+                <button type="button" class="btn sm" id="rl-pegar-add">Añadir lista pegada</button>
+                <button type="button" class="btn sm sec" id="rl-fila-add">+ Añadir fila vacía</button>
+                ${nDest ? '<button type="button" class="btn sm sec" id="rl-dest-vaciar">Vaciar lista</button>' : ''}
+              </div>
+            </div>
+          </div>
+
+          ${nDest ? `
+            <div class="tabla reg-lote-tbl" style="margin-top:10px">
+              <table>
+                <thead>
+                  <tr>
+                    <th style="width:34px">#</th>
+                    <th style="width:98px">Tipo</th>
+                    <th>Nombre *</th>
+                    <th style="width:115px">Teléfono</th>
+                    <th>Dirección</th>
+                    <th style="width:74px">C.P.</th>
+                    <th style="width:115px">Población</th>
+                    <th style="width:115px">Contacto</th>
+                    <th style="width:40px"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${l.destinatarios.map((d, idx) => `
+                    <tr>
+                      <td class="mut">${idx + 1}</td>
+                      <td>
+                        <select class="rl-d-tipo" data-idx="${idx}" ${d.destinatario_id ? 'disabled' : ''}>
+                          <option value="particular" ${d.tipo === 'particular' ? 'selected' : ''}>Particular</option>
+                          <option value="empresa" ${d.tipo === 'empresa' ? 'selected' : ''}>Empresa</option>
+                        </select>
+                      </td>
+                      <td><input type="text" class="rl-d-nom" data-idx="${idx}" value="${h(d.nombre)}" placeholder="Nombre *" /></td>
+                      <td><input type="text" class="rl-d-tel" data-idx="${idx}" value="${h(d.telefono || '')}" placeholder="Teléfono" /></td>
+                      <td><input type="text" class="rl-d-dir" data-idx="${idx}" value="${h(d.direccion || '')}" placeholder="Dirección" /></td>
+                      <td><input type="text" class="rl-d-cp" data-idx="${idx}" value="${h(d.cp || '')}" placeholder="CP" /></td>
+                      <td><input type="text" class="rl-d-pob" data-idx="${idx}" value="${h(d.poblacion || '')}" placeholder="Población" /></td>
+                      <td><input type="text" class="rl-d-con" data-idx="${idx}" value="${h(d.contacto || '')}" placeholder="Contacto" /></td>
+                      <td><button type="button" class="btn sm pel rl-d-del" data-idx="${idx}" title="Quitar">✕</button></td>
+                    </tr>`).join('')}
+                </tbody>
+              </table>
+            </div>` : '<p class="mut" style="margin:10px 0 0">Aún no has añadido destinatarios. Pega tus filas desde Excel, busca guardados o pulsa «+ Añadir fila vacía».</p>'}
+
+          <div class="acc" style="margin-top:14px">
+            <button type="submit" class="btn" id="rl-guardar-print" ${ST.guardandoLote ? 'disabled' : ''}>${ST.guardandoLote ? 'Generando lote…' : `Generar e imprimir ${nDest || ''} albaranes`}</button>
+            <button type="button" class="btn sec" id="rl-guardar-solo" ${ST.guardandoLote ? 'disabled' : ''}>Solo generar lote</button>
+            <button type="button" class="btn sec" id="rl-cancelar" ${ST.guardandoLote ? 'disabled' : ''}>Cancelar</button>
+          </div>
+        </div>
+      </form>`
+  }
+
   function pintar() {
     const main = $('#main')
     if (!puede()) {
@@ -650,7 +889,7 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
       </div>
       ${renderTabs()}
       <div id="reg-body">
-        ${ST.tab === 'albaranes' ? renderAlbaranes() : ST.tab === 'nuevo' ? renderFormAlbaran() : renderDestinatarios()}
+        ${ST.tab === 'albaranes' ? renderAlbaranes() : ST.tab === 'nuevo' ? renderFormAlbaran() : ST.tab === 'lote' ? renderFormLote() : renderDestinatarios()}
       </div>`
     enlazarEventos()
   }
@@ -674,12 +913,26 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     f.observaciones = $('#rf-obs')?.value.trim() || ''
   }
 
+  function leerLoteActual() {
+    const l = ST.lote
+    if (!l || !$('#reg-form-lote')) return
+    l.remitente_nombre = $('#rl-rem-nom')?.value.trim() || ''
+    l.remitente_telefono = $('#rl-rem-tel')?.value.trim() || ''
+    l.fecha = $('#rl-fecha')?.value || hoy()
+    l.ref_venta = $('#rl-ref')?.value.trim() || ''
+    l.dedicatoria = $('#rl-dedic')?.value.trim() || ''
+    l.observaciones = $('#rl-obs')?.value.trim() || ''
+    if ($('#rl-pegar')) l.textoPegado = $('#rl-pegar').value
+  }
+
   function enlazarEventos() {
     $$('.reg-tab').forEach((b) => {
       b.onclick = () => {
         if (ST.tab === 'nuevo') leerFormActual()
+        if (ST.tab === 'lote') leerLoteActual()
         const next = b.dataset.tab
         if (next === 'nuevo' && !ST.form) ST.form = nuevoBorrador()
+        if (next === 'lote' && !ST.lote) ST.lote = nuevoLote()
         ST.tab = next
         pintar()
       }
@@ -687,6 +940,7 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
 
     if (ST.tab === 'albaranes') enlazarAlbaranes()
     else if (ST.tab === 'nuevo') enlazarFormAlbaran()
+    else if (ST.tab === 'lote') enlazarFormLote()
     else enlazarDestinatarios()
   }
 
@@ -703,10 +957,47 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     const est = $('#reg-est-alb'); if (est) est.onchange = () => { ST.estadoAlb = est.value; pintar() }
     const ano = $('#reg-ano-alb'); if (ano) ano.onchange = () => { ST.anoAlb = ano.value; pintar() }
     const bn = $('#reg-btn-nuevo'); if (bn) bn.onclick = () => { ST.form = nuevoBorrador(); ST.tab = 'nuevo'; pintar() }
+    const bl = $('#reg-btn-lote'); if (bl) bl.onclick = () => { if (!ST.lote) ST.lote = nuevoLote(); ST.tab = 'lote'; pintar() }
+
+    const bPrintLote = $('#reg-print-ultimo-lote')
+    if (bPrintLote) {
+      bPrintLote.onclick = () => {
+        const albs = (ST.ultimoLote || []).map((id) => ST.albaranes.find((a) => a.id === id)).filter(Boolean)
+        if (albs.length) imprimirAlbaranes(albs)
+      }
+    }
+    const bCerrarBanner = $('#reg-cerrar-banner')
+    if (bCerrarBanner) bCerrarBanner.onclick = () => { ST.ultimoLote = null; pintar() }
+
+    const bPrintSel = $('#reg-btn-print-sel')
+    if (bPrintSel) {
+      bPrintSel.onclick = () => {
+        const albs = filtrarAlbaranes().filter((a) => ST.selAlb.has(a.id))
+        if (albs.length) imprimirAlbaranes(albs)
+      }
+    }
+
+    const selAll = $('#reg-sel-all')
+    if (selAll) {
+      selAll.onchange = () => {
+        const visibles = filtrarAlbaranes()
+        if (selAll.checked) visibles.forEach((a) => ST.selAlb.add(a.id))
+        else visibles.forEach((a) => ST.selAlb.delete(a.id))
+        pintar()
+      }
+    }
+    $$('.reg-sel-one').forEach((chk) => {
+      chk.onchange = () => {
+        const id = chk.dataset.id
+        if (chk.checked) ST.selAlb.add(id)
+        else ST.selAlb.delete(id)
+        pintar()
+      }
+    })
 
     $$('[data-alb-ver]').forEach((tr) => {
       tr.onclick = (e) => {
-        if (e.target.closest('button,a')) return
+        if (e.target.closest('button,a,input')) return
         const id = tr.dataset.albVer
         ST.detAlbId = ST.detAlbId === id ? null : id
         pintar()
@@ -1155,6 +1446,279 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     pintar()
   }
 
+  function enlazarFormLote() {
+    const l = ST.lote
+    if (!l) return
+
+    let tRem = null
+    const qRem = $('#rl-rem-q')
+    const sugRem = $('#rl-rem-sug')
+    if (qRem && sugRem) {
+      qRem.oninput = () => {
+        clearTimeout(tRem)
+        const v = qRem.value.trim()
+        if (v.length < 2) { sugRem.innerHTML = ''; return }
+        tRem = setTimeout(async () => {
+          try {
+            const rs = await buscarClientesSage(v)
+            if (!rs.length) { sugRem.innerHTML = '<div class="mut" style="padding:6px">Sin clientes en Sage 50 con ese texto</div>'; return }
+            sugRem.innerHTML = rs.map((c) => `
+              <button type="button" data-cod="${h(c.cod)}" data-nom="${h(c.nombre)}" data-tel="${h(c.telefono || '')}">
+                <b>${h(c.nombre)}</b>
+                <div class="mut">Cód. ${h(c.cod)}${c.poblacion ? ' · ' + h(c.poblacion) : ''}${c.telefono ? ' · ' + h(c.telefono) : ''}</div>
+              </button>`).join('')
+            sugRem.querySelectorAll('button').forEach((b) => {
+              b.onclick = () => {
+                leerLoteActual()
+                l.remitente_cod = b.dataset.cod
+                l.remitente_nombre = b.dataset.nom
+                l.remitente_telefono = b.dataset.tel
+                pintar()
+              }
+            })
+          } catch (err) {
+            sugRem.innerHTML = `<div class="ko" style="padding:6px">${h(err.message)}</div>`
+          }
+        }, 220)
+      }
+    }
+    const bLimRem = $('#rl-rem-limpiar')
+    if (bLimRem) bLimRem.onclick = () => { leerLoteActual(); l.remitente_cod = ''; pintar() }
+
+    let tArt = null
+    const qArt = $('#rl-art-q')
+    const sugArt = $('#rl-art-sug')
+    if (qArt && sugArt) {
+      qArt.oninput = () => {
+        clearTimeout(tArt)
+        const v = qArt.value.trim()
+        if (v.length < 2) { sugArt.innerHTML = ''; return }
+        tArt = setTimeout(async () => {
+          try {
+            const rs = await buscarArticulosSage(v)
+            if (!rs.length) { sugArt.innerHTML = '<div class="mut" style="padding:6px">Sin artículos en Sage 50 con ese texto</div>'; return }
+            sugArt.innerHTML = rs.map((a) => `
+              <button type="button" data-cod="${h(a.cod)}" data-nom="${h(a.nombre)}">
+                <b>${h(a.nombre)}</b>
+                <div class="mut">Cód. ${h(a.cod)}${a.bodega ? ' · ' + h(a.bodega) : ''}${a.denominacion ? ' · ' + h(a.denominacion) : ''}</div>
+              </button>`).join('')
+            sugArt.querySelectorAll('button').forEach((b) => {
+              b.onclick = () => {
+                leerLoteActual()
+                const ex = l.lineas.find((x) => x.cod && x.cod === b.dataset.cod)
+                if (ex) ex.cantidad = (Number(ex.cantidad) || 1) + 1
+                else l.lineas.push({ cod: b.dataset.cod, nombre: b.dataset.nom, cantidad: 1, nota: '' })
+                pintar()
+                const qa2 = $('#rl-art-q'); if (qa2) qa2.focus()
+              }
+            })
+          } catch (err) {
+            sugArt.innerHTML = `<div class="ko" style="padding:6px">${h(err.message)}</div>`
+          }
+        }, 220)
+      }
+    }
+
+    const bLibre = $('#rl-art-libre-add')
+    if (bLibre) {
+      bLibre.onclick = () => {
+        const nom = $('#rl-art-libre')?.value.trim()
+        if (!nom) return
+        leerLoteActual()
+        l.lineas.push({ cod: '', nombre: nom, cantidad: 1, nota: '' })
+        pintar()
+      }
+    }
+    $$('.rl-lin-cant').forEach((inp) => {
+      inp.onchange = () => {
+        const i = Number(inp.dataset.idx)
+        const v = Math.max(1, parseInt(inp.value, 10) || 1)
+        l.lineas[i].cantidad = v
+        inp.value = v
+      }
+    })
+    $$('.rl-lin-nota').forEach((inp) => {
+      inp.oninput = () => { l.lineas[Number(inp.dataset.idx)].nota = inp.value }
+    })
+    $$('.rl-lin-del').forEach((b) => {
+      b.onclick = () => {
+        leerLoteActual()
+        l.lineas.splice(Number(b.dataset.idx), 1)
+        pintar()
+      }
+    })
+
+    const qDest = $('#rl-dest-q')
+    const sugDest = $('#rl-dest-sug')
+    if (qDest && sugDest) {
+      qDest.oninput = () => {
+        const t = norm(qDest.value)
+        if (t.length < 1) { sugDest.innerHTML = ''; return }
+        const rs = ST.destinatarios.filter((d) => norm([d.nombre, d.contacto, d.telefono, d.direccion, d.poblacion].join(' ')).includes(t)).slice(0, 15)
+        if (!rs.length) { sugDest.innerHTML = '<div class="mut" style="padding:6px">Ningún destinatario guardado coincide</div>'; return }
+        sugDest.innerHTML = rs.map((d) => `
+          <button type="button" data-id="${h(d.id)}">
+            <b>${h(d.nombre)}</b> <span class="tag">${d.tipo === 'empresa' ? 'Empresa' : 'Particular'}</span>
+            <div class="mut">${h([d.direccion, d.cp, d.poblacion, d.telefono].filter(Boolean).join(' · '))}</div>
+          </button>`).join('')
+        sugDest.querySelectorAll('button').forEach((b) => {
+          b.onclick = () => {
+            const d = ST.destinatarios.find((x) => x.id === b.dataset.id)
+            if (!d) return
+            leerLoteActual()
+            l.destinatarios.push({
+              destinatario_id: d.id,
+              tipo: d.tipo || 'particular',
+              nombre: d.nombre || '',
+              contacto: d.contacto || '',
+              telefono: d.telefono || '',
+              direccion: d.direccion || '',
+              cp: d.cp || '',
+              poblacion: d.poblacion || '',
+              observaciones: '',
+            })
+            pintar()
+            const qd2 = $('#rl-dest-q'); if (qd2) qd2.focus()
+          }
+        })
+      }
+    }
+
+    const bPegar = $('#rl-pegar-add')
+    if (bPegar) {
+      bPegar.onclick = () => {
+        leerLoteActual()
+        const nuevos = parsearLineasDestinatarios(l.textoPegado)
+        if (!nuevos.length) { toast('Pega al menos una línea con el nombre del destinatario'); return }
+        if (l.destinatarios.length + nuevos.length > 200) {
+          toast('El máximo por lote es de 200 destinatarios')
+          return
+        }
+        l.destinatarios.push(...nuevos)
+        l.textoPegado = ''
+        toast(`${nuevos.length} destinatarios añadidos al lote`)
+        pintar()
+      }
+    }
+
+    const bFila = $('#rl-fila-add')
+    if (bFila) {
+      bFila.onclick = () => {
+        leerLoteActual()
+        if (l.destinatarios.length >= 200) { toast('El máximo por lote es de 200 destinatarios'); return }
+        l.destinatarios.push({
+          destinatario_id: null, tipo: 'particular', nombre: '', contacto: '',
+          telefono: '', direccion: '', cp: '', poblacion: '', observaciones: '',
+        })
+        pintar()
+      }
+    }
+
+    const bVaciar = $('#rl-dest-vaciar')
+    if (bVaciar) {
+      bVaciar.onclick = () => {
+        leerLoteActual()
+        l.destinatarios = []
+        pintar()
+      }
+    }
+
+    const bindCampo = (sel, key) => {
+      $$(sel).forEach((el) => {
+        el.oninput = () => { l.destinatarios[Number(el.dataset.idx)][key] = el.value }
+        el.onchange = () => { l.destinatarios[Number(el.dataset.idx)][key] = el.value }
+      })
+    }
+    bindCampo('.rl-d-tipo', 'tipo')
+    bindCampo('.rl-d-nom', 'nombre')
+    bindCampo('.rl-d-tel', 'telefono')
+    bindCampo('.rl-d-dir', 'direccion')
+    bindCampo('.rl-d-cp', 'cp')
+    bindCampo('.rl-d-pob', 'poblacion')
+    bindCampo('.rl-d-con', 'contacto')
+
+    $$('.rl-d-del').forEach((b) => {
+      b.onclick = () => {
+        leerLoteActual()
+        l.destinatarios.splice(Number(b.dataset.idx), 1)
+        pintar()
+      }
+    })
+
+    const guardarLote = async (imprimirDespues) => {
+      if (ST.guardandoLote) return
+      leerLoteActual()
+      if (!l.remitente_nombre) { toast('Escribe quién envía el regalo'); $('#rl-rem-nom')?.focus(); return }
+      if (!l.lineas.length) { toast('Añade al menos un artículo para cada caja'); $('#rl-art-q')?.focus(); return }
+      if (!l.destinatarios.length) { toast('Añade al menos un destinatario al lote'); $('#rl-pegar')?.focus(); return }
+      if (l.destinatarios.length > 200) { toast('El máximo por lote es de 200 destinatarios'); return }
+      const sinNombre = l.destinatarios.findIndex((d) => !String(d.nombre || '').trim())
+      if (sinNombre >= 0) {
+        toast(`Falta el nombre en el destinatario #${sinNombre + 1}`)
+        return
+      }
+
+      ST.guardandoLote = true
+      pintar()
+      try {
+        const res = await Nube.api('rpc/tn_guardar_lote_regalo', 'POST', {
+          p_datos: {
+            fecha: l.fecha,
+            remitente_cod: l.remitente_cod || null,
+            remitente_nombre: l.remitente_nombre,
+            remitente_telefono: l.remitente_telefono,
+            lineas: l.lineas.map((x) => ({
+              cod: x.cod || '',
+              nombre: x.nombre,
+              cantidad: Math.max(1, Number(x.cantidad) || 1),
+              nota: x.nota || '',
+            })),
+            dedicatoria: l.dedicatoria,
+            observaciones: l.observaciones,
+            ref_venta: l.ref_venta,
+            destinatarios: l.destinatarios.map((d) => ({
+              destinatario_id: d.destinatario_id || null,
+              tipo: d.tipo || 'particular',
+              nombre: String(d.nombre || '').trim(),
+              contacto: String(d.contacto || '').trim(),
+              telefono: String(d.telefono || '').trim(),
+              direccion: String(d.direccion || '').trim(),
+              cp: String(d.cp || '').trim(),
+              poblacion: String(d.poblacion || '').trim(),
+              observaciones: String(d.observaciones || '').trim(),
+            })),
+          },
+        })
+
+        const destsNuevos = Array.isArray(res?.destinatarios) ? res.destinatarios : []
+        const albsNuevos = Array.isArray(res?.albaranes) ? res.albaranes : []
+        if (destsNuevos.length) {
+          ST.destinatarios.push(...destsNuevos)
+          ST.destinatarios.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+        }
+        if (albsNuevos.length) {
+          ST.albaranes.unshift(...[...albsNuevos].reverse())
+        }
+        ST.ultimoLote = albsNuevos.map((a) => a.id)
+        ST.lote = null
+        ST.tab = 'albaranes'
+        ST.guardandoLote = false
+        toast(`Lote creado: ${albsNuevos.length} albaranes`)
+        pintar()
+        if (imprimirDespues && albsNuevos.length) imprimirAlbaranes(albsNuevos)
+      } catch (err) {
+        ST.guardandoLote = false
+        pintar()
+        toast('Error al generar el lote: ' + err.message)
+      }
+    }
+
+    const form = $('#reg-form-lote')
+    if (form) form.onsubmit = (e) => { e.preventDefault(); guardarLote(true) }
+    const bSolo = $('#rl-guardar-solo'); if (bSolo) bSolo.onclick = () => guardarLote(false)
+    const bCanc = $('#rl-cancelar'); if (bCanc) bCanc.onclick = () => { ST.lote = null; ST.tab = 'albaranes'; pintar() }
+  }
+
   function reiniciar() {
     ST.tab = 'albaranes'
     ST.albaranes = []
@@ -1170,9 +1734,13 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     ST.histDestId = null
     ST.detAlbId = null
     ST.form = null
+    ST.lote = null
+    ST.selAlb = new Set()
+    ST.ultimoLote = null
+    ST.guardandoLote = false
     const area = $('#reg-print-area')
     if (area) area.innerHTML = ''
   }
 
-  return { abrir, imprimirAlbaran, reiniciar }
+  return { abrir, imprimirAlbaran, imprimirAlbaranes, reiniciar }
 }

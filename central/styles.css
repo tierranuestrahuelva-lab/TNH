@@ -211,6 +211,10 @@ a.personal-tarjeta{text-decoration:none}
 .reg-sug{margin-top:4px;max-height:240px;overflow-y:auto}
 .reg-check{display:flex!important;align-items:center;gap:8px;margin-top:10px;font-weight:400!important;cursor:pointer}
 .reg-check input{width:18px;height:18px;margin:0}
+.reg-lote-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px;border-color:var(--ok);background:#f2faf5}
+.reg-lote-tbl input,.reg-lote-tbl select{padding:6px 7px!important;font-size:13px!important;border-radius:7px!important}
+.reg-lote-tbl td{padding:5px 6px}
+.reg-chk{width:18px;height:18px;cursor:pointer;vertical-align:middle}
 #reg-print-area{display:none}
 @media print{
   @page{size:A4 portrait;margin:14mm}
@@ -218,6 +222,7 @@ a.personal-tarjeta{text-decoration:none}
   body.reg-imprimiendo>*:not(#reg-print-area){display:none!important}
   body.reg-imprimiendo #reg-print-area{display:block!important}
   .reg-hoja{font-family:Fira,system-ui,sans-serif;color:#111;font-size:13px;line-height:1.45}
+  .reg-hoja+.reg-hoja{break-before:page;page-break-before:always}
   .reg-h-top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding-bottom:14px;border-bottom:2px solid #830040}
   .reg-h-marca img{height:44px;display:block;margin-bottom:6px}
   .reg-h-contacto{font-size:11px;color:#555;line-height:1.4}
