@@ -410,6 +410,8 @@ window.TNPlantillasCompra = function ({ Nube, P, $, h, toast, preparar }) {
               const calc = calcularCantidad(f.udsOrig, f.uniOrig, f.modoPl, f.udsCaja)
               if (f.uniOrig !== f.modoPl) f.valor = calc.valor
               f.aviso = calc.aviso
+            } else {
+              f.aviso = ''
             }
           }
           if (fila && !f.enlazado && puedeEditar()) f.guardarEq = true
@@ -417,7 +419,14 @@ window.TNPlantillasCompra = function ({ Nube, P, $, h, toast, preparar }) {
         }
       })
       bg.querySelectorAll('[data-pl-save]').forEach((el) => { el.onchange = () => { filasEstado[+el.dataset.plSave].guardarEq = el.checked } })
-      bg.querySelectorAll('[data-pl-val]').forEach((el) => { el.oninput = () => { const f = filasEstado[+el.dataset.plVal]; f.valor = el.value; f.valorEditado = true } })
+      bg.querySelectorAll('[data-pl-val]').forEach((el) => {
+        el.oninput = () => {
+          const f = filasEstado[+el.dataset.plVal]
+          f.valor = el.value
+          f.valorEditado = true
+          if (f.aviso) { f.aviso = ''; el.parentElement?.querySelector('.warn')?.remove() }
+        }
+      })
       bg.querySelectorAll('[data-pl-obs]').forEach((el) => { el.oninput = () => { filasEstado[+el.dataset.plObs].obs = el.value } })
 
       bg.querySelector('#pl-descargar').onclick = async (e) => {
