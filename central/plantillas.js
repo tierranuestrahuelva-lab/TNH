@@ -196,15 +196,17 @@ window.TNPlantillasCompra = function ({ Nube, P, $, h, toast, preparar }) {
     const conservadas = [], perdidas = []
     for (const eq of anteriores || []) {
       let hit = null
-      if (mismaHoja && eq.fila) hit = nuevoCat.find((c) => Number(c.fila) === Number(eq.fila))
-      if (!hit && eq.ref_bodega) hit = nuevoCat.find((c) => c.ref && c.ref === eq.ref_bodega)
+      if (eq.ref_bodega) {
+        const porRef = nuevoCat.filter((c) => c.ref && c.ref === eq.ref_bodega)
+        if (porRef.length === 1) hit = porRef[0]
+      }
+      if (!hit && mismaHoja && eq.fila) {
+        const enFila = nuevoCat.find((c) => Number(c.fila) === Number(eq.fila))
+        if (enFila && (!eq.ref_bodega || enFila.ref === eq.ref_bodega) && (!eq.nombre_bodega || norm(enFila.nombre) === norm(eq.nombre_bodega))) hit = enFila
+      }
       if (!hit && eq.nombre_bodega) {
         const iguales = nuevoCat.filter((c) => norm(c.nombre) === norm(eq.nombre_bodega))
         if (iguales.length === 1) hit = iguales[0]
-        else if (iguales.length > 1 && eq.uds_caja) {
-          const porCaja = iguales.filter((c) => Number(c.ud_caja) === Number(eq.uds_caja))
-          if (porCaja.length === 1) hit = porCaja[0]
-        }
       }
       if (hit) conservadas.push({ ...eq, fila: hit.fila, ref_bodega: hit.ref, nombre_bodega: hit.nombre, uds_caja: eq.uds_caja || hit.ud_caja })
       else perdidas.push(eq)
