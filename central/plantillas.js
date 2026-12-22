@@ -192,12 +192,20 @@ window.TNPlantillasCompra = function ({ Nube, P, $, h, toast, preparar }) {
     return cat
   }
 
-  function reenlazarEquivalencias(anteriores, nuevoCat) {
+  function reenlazarEquivalencias(anteriores, nuevoCat, mismaHoja = false) {
     const conservadas = [], perdidas = []
     for (const eq of anteriores || []) {
       let hit = null
-      if (eq.ref_bodega) hit = nuevoCat.find((c) => c.ref && c.ref === eq.ref_bodega)
-      if (!hit && eq.nombre_bodega) hit = nuevoCat.find((c) => norm(c.nombre) === norm(eq.nombre_bodega))
+      if (mismaHoja && eq.fila) hit = nuevoCat.find((c) => Number(c.fila) === Number(eq.fila))
+      if (!hit && eq.ref_bodega) hit = nuevoCat.find((c) => c.ref && c.ref === eq.ref_bodega)
+      if (!hit && eq.nombre_bodega) {
+        const iguales = nuevoCat.filter((c) => norm(c.nombre) === norm(eq.nombre_bodega))
+        if (iguales.length === 1) hit = iguales[0]
+        else if (iguales.length > 1 && eq.uds_caja) {
+          const porCaja = iguales.filter((c) => Number(c.ud_caja) === Number(eq.uds_caja))
+          if (porCaja.length === 1) hit = porCaja[0]
+        }
+      }
       if (hit) conservadas.push({ ...eq, fila: hit.fila, ref_bodega: hit.ref, nombre_bodega: hit.nombre, uds_caja: eq.uds_caja || hit.ud_caja })
       else perdidas.push(eq)
     }
@@ -396,16 +404,18 @@ window.TNPlantillasCompra = function ({ Nube, P, $, h, toast, preparar }) {
           const item = cat.find((c) => c.fila === fila)
           if (item && item.ud_caja) {
             f.udsCaja = Number(item.ud_caja) || f.udsCaja
-            const calc = calcularCantidad(f.udsOrig, f.uniOrig, f.modoPl, f.udsCaja)
-            f.valor = calc.valor
-            f.aviso = calc.aviso
+            if (!f.valorEditado) {
+              const calc = calcularCantidad(f.udsOrig, f.uniOrig, f.modoPl, f.udsCaja)
+              if (f.uniOrig !== f.modoPl) f.valor = calc.valor
+              f.aviso = calc.aviso
+            }
           }
           if (fila && !f.enlazado && puedeEditar()) f.guardarEq = true
           pintar()
         }
       })
       bg.querySelectorAll('[data-pl-save]').forEach((el) => { el.onchange = () => { filasEstado[+el.dataset.plSave].guardarEq = el.checked } })
-      bg.querySelectorAll('[data-pl-val]').forEach((el) => { el.oninput = () => { filasEstado[+el.dataset.plVal].valor = el.value } })
+      bg.querySelectorAll('[data-pl-val]').forEach((el) => { el.oninput = () => { const f = filasEstado[+el.dataset.plVal]; f.valor = el.value; f.valorEditado = true } })
       bg.querySelectorAll('[data-pl-obs]').forEach((el) => { el.oninput = () => { filasEstado[+el.dataset.plObs].obs = el.value } })
 
       bg.querySelector('#pl-descargar').onclick = async (e) => {
@@ -563,33 +573,34 @@ window.TNPlantillasCompra = function ({ Nube, P, $, h, toast, preparar }) {
           try {
             const up = (id) => ($(id)?.value || '').trim().toUpperCase().replace(/[^A-Z]/g, '')
             const upCell = (id) => ($(id)?.value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '')
-            const prevCfg = { ...cfg }
-            const prevCant = cfg.col_cantidad || ''
-            const prevObs = cfg.col_obs || ''
-            cfg.hoja = $('#f-hoja').value.trim()
-            cfg.fila_inicio = +$('#f-ini').value || 2
-            cfg.fila_fin = +$('#f-fin').value || 100
-            cfg.col_nombre = up('#f-cnom') || 'A'
-            cfg.col_cantidad = up('#f-ccant') || 'C'
-            cfg.modo_cantidad = $('#f-modo').value
-            cfg.col_ref = up('#f-cref')
-            cfg.col_ean = up('#f-cean')
-            cfg.col_formato = up('#f-cfmt')
-            cfg.col_ud_caja = up('#f-cud')
-            cfg.col_obs = up('#f-cobs')
-            const quitarLimpiar = new Set([prevCant !== cfg.col_cantidad ? prevCant : '', prevObs !== cfg.col_obs ? prevObs : ''].filter(Boolean))
-            cfg.limpiar_cols = [...new Set([...(cfg.limpiar_cols || []).filter((c) => !quitarLimpiar.has(c)), cfg.col_cantidad, cfg.col_obs].filter(Boolean))]
-            cfg.cabecera = { ...(cfg.cabecera || {}), fecha: upCell('#f-cfecha'), pedido: upCell('#f-cped'), notas: upCell('#f-cnot') }
+            const baseCfg = pl?.config || cfg
+            const nextCfg = structuredClone(cfg)
+            const prevCant = baseCfg.col_cantidad || ''
+            const prevObs = baseCfg.col_obs || ''
+            nextCfg.hoja = $('#f-hoja').value.trim()
+            nextCfg.fila_inicio = +$('#f-ini').value || 2
+            nextCfg.fila_fin = +$('#f-fin').value || 100
+            nextCfg.col_nombre = up('#f-cnom') || 'A'
+            nextCfg.col_cantidad = up('#f-ccant') || 'C'
+            nextCfg.modo_cantidad = $('#f-modo').value
+            nextCfg.col_ref = up('#f-cref')
+            nextCfg.col_ean = up('#f-cean')
+            nextCfg.col_formato = up('#f-cfmt')
+            nextCfg.col_ud_caja = up('#f-cud')
+            nextCfg.col_obs = up('#f-cobs')
+            const quitarLimpiar = new Set([prevCant !== nextCfg.col_cantidad ? prevCant : '', prevObs !== nextCfg.col_obs ? prevObs : ''].filter(Boolean))
+            nextCfg.limpiar_cols = [...new Set([...(baseCfg.limpiar_cols || []).filter((c) => !quitarLimpiar.has(c)), nextCfg.col_cantidad, nextCfg.col_obs].filter(Boolean))]
+            nextCfg.cabecera = { ...(nextCfg.cabecera || {}), fecha: upCell('#f-cfecha'), pedido: upCell('#f-cped'), notas: upCell('#f-cnot') }
             const cambioEstructura = !!(pl && !nuevoWB && (
-              (prevCfg.hoja || '') !== (cfg.hoja || '') ||
-              Number(prevCfg.fila_inicio) !== Number(cfg.fila_inicio) ||
-              Number(prevCfg.fila_fin) !== Number(cfg.fila_fin) ||
-              (prevCfg.col_nombre || '') !== (cfg.col_nombre || '') ||
-              (prevCfg.col_ref || '') !== (cfg.col_ref || '') ||
-              (prevCfg.col_ean || '') !== (cfg.col_ean || '') ||
-              (prevCfg.col_formato || '') !== (cfg.col_formato || '') ||
-              (prevCfg.col_ud_caja || '') !== (cfg.col_ud_caja || '') ||
-              (prevCfg.modo_cantidad || '') !== (cfg.modo_cantidad || '')
+              (baseCfg.hoja || '') !== (nextCfg.hoja || '') ||
+              Number(baseCfg.fila_inicio) !== Number(nextCfg.fila_inicio) ||
+              Number(baseCfg.fila_fin) !== Number(nextCfg.fila_fin) ||
+              (baseCfg.col_nombre || '') !== (nextCfg.col_nombre || '') ||
+              (baseCfg.col_ref || '') !== (nextCfg.col_ref || '') ||
+              (baseCfg.col_ean || '') !== (nextCfg.col_ean || '') ||
+              (baseCfg.col_formato || '') !== (nextCfg.col_formato || '') ||
+              (baseCfg.col_ud_caja || '') !== (nextCfg.col_ud_caja || '') ||
+              (baseCfg.modo_cantidad || '') !== (nextCfg.modo_cantidad || '')
             ))
             let wbParaCat = nuevoWB
             if (cambioEstructura) {
@@ -601,11 +612,17 @@ window.TNPlantillasCompra = function ({ Nube, P, $, h, toast, preparar }) {
               wbParaCat = new ExcelJS.Workbook()
               await wbParaCat.xlsx.load(b64ABuf(archRows[0].archivo_b64))
             }
-            if (wbParaCat) cfg.catalogo = extraerCatalogoDeWB(wbParaCat, cfg)
+            if (wbParaCat) {
+              if (!wbParaCat.getWorksheet(nextCfg.hoja)) {
+                throw new Error(`No existe la hoja «${nextCfg.hoja}» en el Excel (disponibles: ${wbParaCat.worksheets.map((s) => s.name).join(', ')})`)
+              }
+              nextCfg.catalogo = extraerCatalogoDeWB(wbParaCat, nextCfg)
+            }
             let equivalencias = pl?.equivalencias || []
             let msgRe = ''
             if (pl && (nuevoB64 || cambioEstructura) && equivalencias.length) {
-              const r = reenlazarEquivalencias(equivalencias, cfg.catalogo || [])
+              const mismaHoja = !nuevoB64 && (baseCfg.hoja || '') === (nextCfg.hoja || '')
+              const r = reenlazarEquivalencias(equivalencias, nextCfg.catalogo || [], mismaHoja)
               equivalencias = r.conservadas
               msgRe = r.perdidas.length ? ` · ${r.conservadas.length} enlaces conservados, ${r.perdidas.length} cambiaron de referencia` : ` · los ${r.conservadas.length} enlaces se han mantenido`
             }
@@ -614,7 +631,7 @@ window.TNPlantillasCompra = function ({ Nube, P, $, h, toast, preparar }) {
               grupo: $('#f-grupo').value.trim(),
               proveedor_patron: $('#f-pat').value.trim(),
               archivo_nombre: nuevoNombre,
-              config: cfg,
+              config: nextCfg,
               equivalencias,
               actualizado: new Date().toISOString(),
             }
