@@ -192,17 +192,17 @@ window.TNPlantillasCompra = function ({ Nube, P, $, h, toast, preparar }) {
     return cat
   }
 
-  function reenlazarEquivalencias(anteriores, nuevoCat, mismaHoja = false) {
+  function reenlazarEquivalencias(anteriores, nuevoCat, mismaHoja = false, usarRef = true) {
     const conservadas = [], perdidas = []
     for (const eq of anteriores || []) {
       let hit = null
-      if (eq.ref_bodega) {
+      if (usarRef && eq.ref_bodega) {
         const porRef = nuevoCat.filter((c) => c.ref && c.ref === eq.ref_bodega)
         if (porRef.length === 1) hit = porRef[0]
       }
       if (!hit && mismaHoja && eq.fila) {
         const enFila = nuevoCat.find((c) => Number(c.fila) === Number(eq.fila))
-        if (enFila && (!eq.ref_bodega || enFila.ref === eq.ref_bodega) && (!eq.nombre_bodega || norm(enFila.nombre) === norm(eq.nombre_bodega))) hit = enFila
+        if (enFila && (!usarRef || !eq.ref_bodega || enFila.ref === eq.ref_bodega) && (!eq.nombre_bodega || norm(enFila.nombre) === norm(eq.nombre_bodega))) hit = enFila
       }
       if (!hit && eq.nombre_bodega) {
         const iguales = nuevoCat.filter((c) => norm(c.nombre) === norm(eq.nombre_bodega))
@@ -624,7 +624,8 @@ window.TNPlantillasCompra = function ({ Nube, P, $, h, toast, preparar }) {
             let msgRe = ''
             if (pl && (nuevoB64 || cambioEstructura) && equivalencias.length) {
               const mismaHoja = !nuevoB64 && (baseCfg.hoja || '') === (nextCfg.hoja || '')
-              const r = reenlazarEquivalencias(equivalencias, nextCfg.catalogo || [], mismaHoja)
+              const usarRef = !mismaHoja || (baseCfg.col_ref || '') === (nextCfg.col_ref || '')
+              const r = reenlazarEquivalencias(equivalencias, nextCfg.catalogo || [], mismaHoja, usarRef)
               equivalencias = r.conservadas
               msgRe = r.perdidas.length ? ` · ${r.conservadas.length} enlaces conservados, ${r.perdidas.length} cambiaron de referencia` : ` · los ${r.conservadas.length} enlaces se han mantenido`
             }
