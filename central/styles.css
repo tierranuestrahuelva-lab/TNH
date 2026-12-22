@@ -366,3 +366,20 @@ a.personal-tarjeta{text-decoration:none}
   .fac-hoja{border:0!important;box-shadow:none!important;border-radius:0!important;padding:0!important;margin:0!important;page-break-inside:avoid}
   .fac-tabla th,.fac-grand,.fac-iva-t th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+/* Plantillas Excel de pedidos de compra */
+.pl-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:12px}
+.pl-card h3{margin:0 0 6px;font-size:17px}
+.pl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.pl-form label,.pl-modal label{display:grid;gap:4px;font-size:13px;font-weight:600;color:#4a3942}
+.pl-form input,.pl-form select,.pl-modal input:not([type=checkbox]),.pl-modal select{padding:8px 10px;border:1.5px solid var(--borde);border-radius:9px;font:400 14px inherit;background:#fff;width:100%;box-sizing:border-box}
+.pl-modal-bg{position:fixed;inset:0;background:rgba(24,12,18,.55);z-index:200;display:flex;align-items:center;justify-content:center;padding:16px}
+.pl-modal{background:#fff;border-radius:14px;padding:18px 20px;max-width:960px;width:100%;max-height:90vh;overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.28)}
+.pl-modal-cab{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
+.pl-modal-cab h2{margin:0;font-size:20px}
+.pl-tabla{max-height:42vh;overflow:auto;margin-top:8px}
+.pl-fila-sel{min-width:220px;max-width:340px}
+.pl-val-in{width:110px!important}
+.pl-chk{display:flex!important;align-items:center;gap:6px;margin-top:4px;font-weight:400!important;font-size:12px!important;color:var(--gris)!important}
+.tag.ok{background:#e7f6ec;color:#176135}
+.tag.ko{background:#fdecec;color:#a61b22}
+

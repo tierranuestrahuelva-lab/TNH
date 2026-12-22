@@ -171,9 +171,13 @@ const P = {
   ve(area) { const p = Nube.perfil; if (!p) return !Nube.token || Nube.token.user?.email === SUPA.email; if (p.sinPuesto) return false; return p.rol === 'gerente' || p.perms.some((x) => x.modulo === area && x.ver) },
   app(m) { const p = Nube.perfil; if (!p) return !Nube.token || Nube.token.user?.email === SUPA.email; if (p.sinPuesto) return false; if (m.no?.includes(p.rol)) return false; return !m.p || this.ve(m.p) },
 }
+const PlantillasCompra = window.TNPlantillasCompra({ Nube, P, $, h, toast,
+  preparar: (vista, tit) => { cerrarModulo(); V.sage = false; V.vista = vista; dock(); if (tit) { $('#titulo').textContent = tit; document.title = tit + ' · TN Central' } },
+})
 const Personal = window.TNPersonal({ Nube, P, $, h, SVG, toast, pintarEstado, abrirIA, preguntar, valorarIA,
   apps: () => ['comerciales', 'horarios', 'tpv', 'guia', 'facturas'].filter((id) => MOD[id] && P.app(MOD[id])).map((id) => ({ id, n: MOD[id].n, d: MOD[id].d, href: enlace(MOD[id]) })),
   preparar: (vista) => { cerrarModulo(); V.sage = false; V.vista = vista; dock() },
+  abrirPlantilla: (p) => PlantillasCompra.abrirModalExportar(p),
 })
 const Facturas = window.TNFacturas({ Nube, P, $, h, toast,
   preparar: (vista) => { cerrarModulo(); V.sage = false; V.vista = vista; dock() },
@@ -804,7 +808,7 @@ const DATOS = {
     resumen: (l) => stat(l.length, 'pedidos por recibir') + stat(eur(l.reduce((s, r) => s + +r.total, 0)), 'importe total') + stat(l.filter((r) => dias(r.fecha) > 15).length, 'con más de 15 días'),
     cab: ['Pedido', 'Fecha', 'Entrega', 'Proveedor', 'Importe', 'Líneas'],
     fila: (r) => [h(r.numero), fec(r.fecha), fec(r.entrega), `<b>${h(r.tercero_nombre)}</b><div class="mut">${h(r.tercero)}</div>`, `<b>${eur(r.total)}</b>`, (r.lineas || []).length],
-    detalle: lineasHTML,
+    detalle: (r) => lineasHTML(r) + '<div class="row" style="margin-top:10px"><button type="button" class="btn sm" data-pl-sage>Rellenar plantilla Excel de bodega</button></div>',
   },
   cartera: {
     filtros: () => [oficina() && ['tipo', 'sel', null, [['cobro', 'Cobros (nos deben)'], ['pago', 'Pagos (debemos)']]], ['q', 'q', 'Cliente/proveedor, código o documento'], oficina() && ['agente', 'sel', 'Todos los vendedores', opcM('vendedor')], ['sit', 'sel', 'Todo lo pendiente', [['vencido', 'Solo vencido'], ['vence', 'Por vencer'], ['antiguo', 'Más de 2 años']]], ['desde', 'fecha', 'Vence desde'], ['hasta', 'fecha', 'Vence hasta'], ['orden', 'sel', null, [['antiguos', 'Vencimiento más antiguo'], ['recientes', 'Vencimiento más reciente'], ['importe', 'Mayor importe']]]],
@@ -879,6 +883,7 @@ async function vistaDatos(id) {
     : t === 'fecha' ? `<label class="ff">${h(ph)} <input type="date" name="${k}" value="${h(f[k] || '')}"></label>`
     : `<select name="${k}">${ph ? `<option value="">${h(ph)}</option>` : ''}${op.map(([v, n]) => `<option value="${h(v)}"${f[k] === v ? ' selected' : ''}>${h(n)}</option>`).join('')}</select>`
   $('#main').innerHTML = `<h1>${h(m.n)}</h1><div class="mut">${h(m.d)}. Datos leídos de Sage${EST?.sage?.at ? ' a las ' + new Date(EST.sage.at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : ''}; se actualizan solos cada 10 minutos.</div>
+    ${id === 'compras' ? '<div class="row" style="margin:10px 0 4px"><a class="btn sm" href="#/plantillas-compra">Plantillas Excel de bodegas</a><a class="btn sm sec" href="#/miscompras">Mis compras (borradores)</a></div>' : ''}
     <form id="filtros" class="form filtros" onsubmit="return false">${campos.map(campo).join('')}<button class="btn sm sec" type="button" id="f-limpiar">Limpiar filtros</button></form>
     <div id="resumen" class="estado" style="margin-top:12px"></div><div id="tabla" class="tabla"></div><div id="mas" style="margin-top:10px"></div>`
   const form = $('#filtros')
@@ -893,7 +898,12 @@ async function vistaDatos(id) {
       const sig = tr.nextElementSibling
       if (sig?.classList.contains('det')) return sig.remove()
       const d = document.createElement('tr'); d.className = 'det'; d.innerHTML = `<td colspan="${cab.length}">Cargando…</td>`; tr.after(d)
-      try { d.firstChild.innerHTML = await D.detalle(filas[tr.dataset.i]) } catch (e) { d.firstChild.textContent = 'No se pudo cargar: ' + e.message }
+      try {
+        const reg = filas[tr.dataset.i]
+        d.firstChild.innerHTML = await D.detalle(reg)
+        const bPl = d.querySelector('[data-pl-sage]')
+        if (bPl) bPl.onclick = () => PlantillasCompra.abrirModalExportar({ origen: 'Pedido de compra de Sage nº ' + reg.numero, proveedor: reg.tercero_nombre, numero: reg.numero, fecha: reg.fecha, notas: reg.ref || '', lineas: reg.lineas || [] })
+      } catch (e) { d.firstChild.textContent = 'No se pudo cargar: ' + e.message }
     }))
   }
   const cargar = async (mas) => {
@@ -1093,6 +1103,7 @@ function ruta() {
   if (hs === '#/situacion') return vistaSituacion()
   if (hs === '#/regalos') return Regalos.abrir()
   if (hs === '#/facturas') return Facturas.vista()
+  if (hs === '#/plantillas-compra') return PlantillasCompra.vista()
   if (hs === '#/miscompras') return Personal.compras()
   vistaInicio()
 }
