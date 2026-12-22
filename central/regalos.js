@@ -1,7 +1,8 @@
 /* Albaranes de regalo y base de datos de destinatarios · TN Central */
 'use strict'
 window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) {
-  const ROLES_OK = ['gerente', 'oficina', 'dependienta']
+  const ROLES_VER = ['gerente', 'oficina', 'dependienta', 'repartidor']
+  const ROLES_GESTION = ['gerente', 'oficina', 'dependienta']
   const ST = {
     tab: 'albaranes',
     albaranes: [],
@@ -21,19 +22,31 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     selAlb: new Set(),  // ids seleccionados para imprimir en bloque
     ultimoLote: null,   // ids recién generados en el último lote
     guardandoLote: false,
+    firmarAlbId: null,  // id del albarán abierto en modal de firma móvil
+    guardandoFirma: false,
   }
 
   const puede = () => {
     const rol = Nube.perfil?.rol
-    if (rol) return ROLES_OK.includes(rol)
+    if (rol) return ROLES_VER.includes(rol)
     return false
   }
+  const puedeGestionar = () => ROLES_GESTION.includes(Nube.perfil?.rol)
+  const esRepartidor = () => Nube.perfil?.rol === 'repartidor'
   const puedeBorrarDest = () => ['gerente', 'oficina'].includes(Nube.perfil?.rol)
+  const puedeAnularFirmado = () => ['gerente', 'oficina'].includes(Nube.perfil?.rol)
+  const esFirmaValida = (s) => typeof s === 'string' && s.startsWith('data:image/png;base64,') && s.length >= 100
   const limpiarPostgrest = (s) => norm(s).replace(/[,()*%]/g, ' ').replace(/\s+/g, ' ').trim()
   const fmtFecha = (iso) => {
     if (!iso) return ''
     const m = String(iso).slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/)
     return m ? `${m[3]}/${m[2]}/${m[1]}` : iso
+  }
+  const fmtFechaHora = (iso) => {
+    if (!iso) return ''
+    const d = new Date(iso)
+    if (Number.isNaN(d.getTime())) return String(iso)
+    return d.toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
   }
   const nuevoBorrador = (preset = {}) => ({
     id: null,
@@ -61,12 +74,15 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
   })
 
   async function cargarDatos() {
-    const [albs, dests] = await Promise.all([
-      Nube.todas('tn_albaranes_regalo?select=*&order=fecha.desc,seq.desc'),
-      Nube.todas('tn_destinatarios?select=*&activo=eq.true&order=nombre.asc'),
-    ])
+    const primeraCarga = !ST.cargado
+    const promAlbs = Nube.todas('tn_albaranes_regalo?select=*&order=fecha.desc,seq.desc')
+    const promDests = puedeGestionar()
+      ? Nube.todas('tn_destinatarios?select=*&activo=eq.true&order=nombre.asc')
+      : Promise.resolve([])
+    const [albs, dests] = await Promise.all([promAlbs, promDests])
     ST.albaranes = albs || []
     ST.destinatarios = dests || []
+    if (primeraCarga && esRepartidor()) ST.estadoAlb = 'pendiente'
     ST.cargado = true
   }
 
@@ -175,15 +191,21 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
           </div>` : ''}
 
         <div class="reg-h-firma">
-          <div class="reg-h-firma-campo">
-            <span>Recibido por (nombre y DNI):</span>
-            <div class="reg-h-linea"></div>
-          </div>
-          <div class="reg-h-firma-campo">
-            <span>Fecha y hora de entrega:</span>
-            <div class="reg-h-linea"></div>
-          </div>
-          <div class="reg-h-firma-box">Firma del receptor</div>
+          ${esFirmaValida(alb.firma_data) ? `
+            <div class="reg-h-firma-campo">
+              <span>Recibido por: <b>${h(alb.receptor_nombre)}</b> · DNI: <b>${h(alb.receptor_dni)}</b></span>
+              <span style="margin-top:4px;display:block">Entregado el: <b>${h(fmtFechaHora(alb.entregado_en))}</b>${alb.entregado_por_nombre ? ` · Repartidor: <b>${h(alb.entregado_por_nombre)}</b>` : ''}</span>
+            </div>
+            <div class="reg-h-firma-box reg-h-firmado"><img src="${h(alb.firma_data)}" alt="Firma del receptor" /></div>` : `
+            <div class="reg-h-firma-campo">
+              <span>Recibido por (nombre y DNI):</span>
+              <div class="reg-h-linea"></div>
+            </div>
+            <div class="reg-h-firma-campo">
+              <span>Fecha y hora de entrega:</span>
+              <div class="reg-h-linea"></div>
+            </div>
+            <div class="reg-h-firma-box">Firma del receptor</div>`}
         </div>
 
         <div class="reg-h-pie">
@@ -271,7 +293,50 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     return mapa
   }
 
+  function exportarExcel(lista) {
+    if (!lista.length) { toast('No hay albaranes para exportar'); return }
+    const esc = (v) => {
+      let s = String(v ?? '').replace(/\r?\n/g, ' ').trim()
+      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s
+      return '"' + s.replace(/"/g, '""') + '"'
+    }
+    const cab = [
+      'Número', 'Fecha', 'Estado', 'Firmado', 'Remitente', 'Cód. Sage',
+      'Destinatario', 'Tipo', 'Contacto', 'Teléfono', 'Dirección', 'C.P.', 'Población',
+      'Artículos', 'Ref. venta', 'Recibido por', 'DNI receptor', 'Repartidor', 'Fecha entrega', 'Observaciones',
+    ]
+    const filas = lista.map((a) => {
+      const ls = Array.isArray(a.lineas) ? a.lineas : []
+      const arts = ls.map((l) => `${l.cantidad}x ${l.nombre}${l.nota ? ' (' + l.nota + ')' : ''}`).join(' | ')
+      const firmado = esFirmaValida(a.firma_data) ? 'Sí' : 'No'
+      return [
+        a.numero, fmtFecha(a.fecha), a.estado, firmado, a.remitente_nombre, a.remitente_cod || '',
+        a.destinatario_nombre, a.destinatario_tipo, a.destinatario_contacto, a.destinatario_telefono,
+        a.destinatario_direccion, a.destinatario_cp, a.destinatario_poblacion,
+        arts, a.ref_venta, a.receptor_nombre, a.receptor_dni, a.entregado_por_nombre,
+        fmtFechaHora(a.entregado_en), a.observaciones,
+      ].map(esc).join(';')
+    })
+    const csv = '\uFEFF' + [cab.map(esc).join(';'), ...filas].join('\r\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `albaranes-regalo-${hoy()}.csv`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    toast(`Exportados ${lista.length} albaranes a Excel`)
+  }
+
   function renderTabs() {
+    if (!puedeGestionar()) {
+      return `
+        <div class="reg-tabs" role="tablist">
+          <button type="button" class="reg-tab on" data-tab="albaranes">Albaranes (${ST.albaranes.length})</button>
+        </div>`
+    }
     const nLote = ST.lote?.destinatarios?.length || 0
     return `
       <div class="reg-tabs" role="tablist">
@@ -283,6 +348,7 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
   }
 
   function renderAlbaranes() {
+    const gestion = puedeGestionar()
     const lista = filtrarAlbaranes()
     const anoActual = String(new Date().getFullYear())
     const anos = [...new Set(ST.albaranes.map((a) => String(a.ano)).concat(anoActual))].sort((a, b) => b.localeCompare(a))
@@ -290,15 +356,17 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     const nPend = ST.albaranes.filter((a) => a.estado === 'pendiente').length
     const nEnt = ST.albaranes.filter((a) => a.estado === 'entregado').length
 
-    const tagEstado = (e) => e === 'entregado'
-      ? '<span class="tag hoy">Entregado</span>'
-      : e === 'anulado'
+    const tagEstado = (a) => a.estado === 'entregado'
+      ? (esFirmaValida(a.firma_data)
+        ? '<span class="tag hoy">✓ Firmado</span>'
+        : '<span class="tag hoy">✓ Entregado</span>')
+      : a.estado === 'anulado'
         ? '<span class="tag reg-tag-ko">Anulado</span>'
         : '<span class="tag warn">Pendiente</span>'
 
-    const nSel = lista.filter((a) => ST.selAlb.has(a.id)).length
-    const todosSel = lista.length > 0 && nSel === lista.length
-    const loteReciente = ST.ultimoLote?.length
+    const nSel = gestion ? lista.filter((a) => ST.selAlb.has(a.id)).length : 0
+    const todosSel = gestion && lista.length > 0 && nSel === lista.length
+    const loteReciente = gestion && ST.ultimoLote?.length
       ? ST.ultimoLote.map((id) => ST.albaranes.find((a) => a.id === id)).filter(Boolean)
       : []
 
@@ -307,7 +375,7 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
         <div class="stat"><b>${nEsteAno}</b><span>Albaranes en ${anoActual}</span></div>
         <div class="stat"><b>${nPend}</b><span>Pendientes de entregar</span></div>
         <div class="stat"><b>${nEnt}</b><span>Entregados</span></div>
-        <div class="stat"><b>${ST.destinatarios.length}</b><span>Destinatarios guardados</span></div>
+        ${gestion ? `<div class="stat"><b>${ST.destinatarios.length}</b><span>Destinatarios guardados</span></div>` : ''}
       </div>
 
       ${loteReciente.length ? `
@@ -332,21 +400,23 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
             <option value="todos" ${ST.anoAlb === 'todos' ? 'selected' : ''}>Todos los años</option>
             ${anos.map((y) => `<option value="${y}" ${ST.anoAlb === y ? 'selected' : ''}>${y}</option>`).join('')}
           </select>
-          <button type="button" class="btn" id="reg-btn-nuevo">+ Nuevo albarán</button>
-          <button type="button" class="btn sec" id="reg-btn-lote">Envío múltiple (lote)</button>
-          ${nSel ? `<button type="button" class="btn" id="reg-btn-print-sel">Imprimir seleccionados (${nSel})</button>` : ''}
+          ${gestion ? `
+            <button type="button" class="btn" id="reg-btn-nuevo">+ Nuevo albarán</button>
+            <button type="button" class="btn sec" id="reg-btn-lote">Envío múltiple (lote)</button>
+            <button type="button" class="btn sec" id="reg-btn-csv">Exportar Excel</button>
+            ${nSel ? `<button type="button" class="btn" id="reg-btn-print-sel">Imprimir seleccionados (${nSel})</button>` : ''}` : ''}
         </div>
       </div>
 
       ${lista.length === 0 ? `
         <div class="card" style="margin-top:10px">
-          <p class="mut" style="margin:0">${ST.albaranes.length ? 'No hay albaranes que coincidan con esa búsqueda.' : 'Todavía no hay albaranes de regalo. Pulsa «+ Nuevo albarán» o «Envío múltiple (lote)» para empezar.'}</p>
+          <p class="mut" style="margin:0">${ST.albaranes.length ? 'No hay albaranes que coincidan con esa búsqueda.' : (gestion ? 'Todavía no hay albaranes de regalo. Pulsa «+ Nuevo albarán» o «Envío múltiple (lote)» para empezar.' : 'No hay albaranes de regalo pendientes.')}</p>
         </div>` : `
         <div class="tabla">
           <table>
             <thead>
               <tr>
-                <th style="width:34px"><input type="checkbox" id="reg-sel-all" class="reg-chk" aria-label="Seleccionar todos" ${todosSel ? 'checked' : ''} /></th>
+                ${gestion ? `<th style="width:34px"><input type="checkbox" id="reg-sel-all" class="reg-chk" aria-label="Seleccionar todos" ${todosSel ? 'checked' : ''} /></th>` : ''}
                 <th>Número</th>
                 <th>Fecha</th>
                 <th>Remitente (quién regala)</th>
@@ -363,24 +433,25 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
                   ? `${ls[0].cantidad}× ${ls[0].nombre}${ls.length > 1 ? ` (+${ls.length - 1})` : ''}`
                   : 'Sin artículos'
                 const abierto = ST.detAlbId === a.id
+                const firmado = esFirmaValida(a.firma_data)
                 return `
                   <tr class="clic ${a.estado === 'anulado' ? 'baja' : ''}" data-alb-ver="${h(a.id)}">
-                    <td><input type="checkbox" class="reg-chk reg-sel-one" data-id="${h(a.id)}" aria-label="Seleccionar ${h(a.numero)}" ${ST.selAlb.has(a.id) ? 'checked' : ''} /></td>
+                    ${gestion ? `<td><input type="checkbox" class="reg-chk reg-sel-one" data-id="${h(a.id)}" aria-label="Seleccionar ${h(a.numero)}" ${ST.selAlb.has(a.id) ? 'checked' : ''} /></td>` : ''}
                     <td style="white-space:nowrap"><b>${h(a.numero)}</b>${a.ref_venta ? `<div class="mut">Ref. ${h(a.ref_venta)}</div>` : ''}</td>
                     <td style="white-space:nowrap">${h(fmtFecha(a.fecha))}</td>
                     <td><b>${h(a.remitente_nombre)}</b>${a.remitente_cod ? `<div class="mut">Sage ${h(a.remitente_cod)}</div>` : ''}</td>
                     <td><b>${h(a.destinatario_nombre)}</b><div class="mut">${h([a.destinatario_poblacion, a.destinatario_telefono].filter(Boolean).join(' · '))}</div></td>
                     <td>${h(resumen)}</td>
-                    <td>${tagEstado(a.estado)}</td>
+                    <td>${tagEstado(a)}${firmado && a.entregado_por_nombre ? `<div class="mut">${h(a.entregado_por_nombre)}</div>` : ''}</td>
                     <td class="acc">
-                      <button type="button" class="btn sm" data-alb-print="${h(a.id)}">Imprimir</button>
-                      ${a.estado === 'pendiente' ? `<button type="button" class="btn sm sec" data-alb-ent="${h(a.id)}">Entregado</button>` : ''}
-                      ${a.estado === 'entregado' ? `<button type="button" class="btn sm sec" data-alb-pend="${h(a.id)}">Pendiente</button>` : ''}
+                      ${a.estado === 'pendiente' ? `<button type="button" class="btn sm" data-alb-firmar="${h(a.id)}">Entregar y firmar</button>` : ''}
+                      ${gestion ? `<button type="button" class="btn sm ${a.estado === 'pendiente' ? 'sec' : ''}" data-alb-print="${h(a.id)}">Imprimir</button>` : ''}
+                      ${gestion && a.estado === 'entregado' && !firmado ? `<button type="button" class="btn sm sec" data-alb-pend="${h(a.id)}">Pendiente</button>` : ''}
                     </td>
                   </tr>
                   ${abierto ? `
                     <tr class="det">
-                      <td colspan="8">
+                      <td colspan="${gestion ? 8 : 7}">
                         <div class="reg-det-grid">
                           <div>
                             <b>Destinatario:</b> ${h(a.destinatario_nombre)} (${a.destinatario_tipo === 'empresa' ? 'Empresa' : 'Particular'})<br />
@@ -397,16 +468,27 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
                             ${a.creado_nombre ? `<span class="mut">Creado por ${h(a.creado_nombre)}</span>` : ''}
                           </div>
                         </div>
+                        ${firmado ? `
+                          <div class="reg-firma-box">
+                            <div>
+                              <div><b>✓ Entregado y firmado</b> <span class="tag">Bloqueado</span></div>
+                              <div><b>Recibido por:</b> ${h(a.receptor_nombre)} · <b>DNI:</b> ${h(a.receptor_dni)}</div>
+                              <div class="mut">${a.entregado_por_nombre ? `Repartidor: <b>${h(a.entregado_por_nombre)}</b> · ` : ''}${h(fmtFechaHora(a.entregado_en))}</div>
+                            </div>
+                            <img class="reg-firma-img" src="${h(a.firma_data)}" alt="Firma de ${h(a.receptor_nombre)}" />
+                          </div>` : ''}
                         ${ls.length ? `
                           <table style="margin-top:8px">
                             <thead><tr><th style="width:70px">Uds.</th><th>Artículo</th><th>Detalle</th></tr></thead>
                             <tbody>${ls.map((l) => `<tr><td><b>${h(l.cantidad)}</b></td><td>${h(l.nombre)}${l.cod ? ` <span class="mut">(${h(l.cod)})</span>` : ''}</td><td>${h(l.nota || '')}</td></tr>`).join('')}</tbody>
                           </table>` : ''}
                         <div class="acc" style="margin-top:10px">
-                          <button type="button" class="btn sm" data-alb-print="${h(a.id)}">Imprimir / PDF</button>
-                          <button type="button" class="btn sm sec" data-alb-edit="${h(a.id)}">Editar</button>
-                          <button type="button" class="btn sm sec" data-alb-rep="${h(a.id)}">Repetir regalo</button>
-                          ${a.estado !== 'anulado' ? `<button type="button" class="btn sm sec ko" data-alb-anu="${h(a.id)}">Anular</button>` : ''}
+                          ${a.estado === 'pendiente' ? `<button type="button" class="btn sm" data-alb-firmar="${h(a.id)}">Entregar y firmar</button>` : ''}
+                          ${gestion ? `<button type="button" class="btn sm ${a.estado === 'pendiente' ? 'sec' : ''}" data-alb-print="${h(a.id)}">Imprimir / PDF</button>` : ''}
+                          ${gestion && a.estado === 'pendiente' ? `<button type="button" class="btn sm sec" data-alb-ent="${h(a.id)}">Entregado sin firma</button>` : ''}
+                          ${gestion && a.estado !== 'anulado' && !firmado ? `<button type="button" class="btn sm sec" data-alb-edit="${h(a.id)}">Editar</button>` : ''}
+                          ${gestion ? `<button type="button" class="btn sm sec" data-alb-rep="${h(a.id)}">Repetir regalo</button>` : ''}
+                          ${gestion && a.estado !== 'anulado' && (!firmado || puedeAnularFirmado()) ? `<button type="button" class="btn sm sec ko" data-alb-anu="${h(a.id)}">Anular</button>` : ''}
                         </div>
                       </td>
                     </tr>` : ''}`
@@ -423,7 +505,7 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
         <div class="card">
           <div class="reg-paso-cab">
             <h3>1. Quién envía el regalo (Remitente)</h3>
-            ${f.numero ? `<span class="tag">${h(f.numero)}</span>` : '<span class="tag">Numeración automática REG-YYYY-NNNN</span>'}
+            ${f.numero ? `<span class="tag">${h(f.numero)}</span>` : '<span class="tag">Numeración automática REG2600001</span>'}
           </div>
           <div class="reg-campo">
             <label for="rf-cli-q">Buscar cliente en Sage 50 (opcional)</label>
@@ -966,24 +1048,167 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
       </form>`
   }
 
+  function renderModalFirma() {
+    if (!ST.firmarAlbId) return ''
+    const a = ST.albaranes.find((x) => x.id === ST.firmarAlbId)
+    if (!a) return ''
+    const ls = Array.isArray(a.lineas) ? a.lineas : []
+    const resumen = ls.map((l) => `${l.cantidad}× ${l.nombre}`).join(', ')
+    const puedeElegirRep = ['gerente', 'oficina'].includes(Nube.perfil?.rol)
+    return `
+      <div class="reg-modal-bg" id="rfir-bg">
+        <form class="reg-modal" id="rfir-form">
+          <h2>Entregar y firmar · ${h(a.numero)}</h2>
+          <div class="mut" style="margin-bottom:10px">
+            <b>${h(a.destinatario_nombre)}</b>${a.destinatario_direccion ? ' · ' + h(a.destinatario_direccion) : ''}${a.destinatario_poblacion ? ' (' + h(a.destinatario_poblacion) + ')' : ''}
+            ${resumen ? `<br />Artículos: ${h(resumen)}` : ''}
+          </div>
+          <label>Nombre de quien recibe *
+            <input id="rfir-nom" type="text" required maxlength="120" placeholder="Nombre y apellidos de quien recoge el regalo" />
+          </label>
+          <label style="margin-top:8px;display:block">DNI / NIF *
+            <input id="rfir-dni" type="text" required maxlength="30" placeholder="Ej. 12345678A" />
+          </label>
+          ${puedeElegirRep ? `
+            <label style="margin-top:8px;display:block">Repartidor / entregado por
+              <input id="rfir-rep" type="text" maxlength="120" value="${h(Nube.perfil?.nombre || '')}" placeholder="Quién realizó la entrega" />
+            </label>` : `<div class="mut" style="margin-top:8px">Repartidor: <b>${h(Nube.perfil?.nombre || '')}</b></div>`}
+          <div class="reg-canvas-wrap">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+              <label style="margin:0">Firma del receptor *</label>
+              <button type="button" class="btn sm sec" id="rfir-limpiar">Borrar firma</button>
+            </div>
+            <canvas id="rfir-canvas" class="reg-canvas" width="480" height="190"></canvas>
+            <div class="mut" style="font-size:12px;margin-top:4px">Firma con el dedo en el móvil o con el ratón. Una vez firmado, el albarán queda bloqueado.</div>
+          </div>
+          <div class="acc" style="margin-top:12px">
+            <button type="submit" class="btn" id="rfir-ok" ${ST.guardandoFirma ? 'disabled' : ''}>${ST.guardandoFirma ? 'Guardando firma…' : 'Confirmar entrega y firma'}</button>
+            <button type="button" class="btn sec" id="rfir-cancel" ${ST.guardandoFirma ? 'disabled' : ''}>Cancelar</button>
+          </div>
+        </form>
+      </div>`
+  }
+
+  function enlazarModalFirma() {
+    if (!ST.firmarAlbId) return
+    const canvas = $('#rfir-canvas')
+    const form = $('#rfir-form')
+    if (!canvas || !form) return
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.strokeStyle = '#111111'
+    ctx.lineWidth = 2.6
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+
+    let dibujando = false
+    let tieneTrazo = false
+    const pos = (e) => {
+      const r = canvas.getBoundingClientRect()
+      return {
+        x: (e.clientX - r.left) * (canvas.width / r.width),
+        y: (e.clientY - r.top) * (canvas.height / r.height),
+      }
+    }
+    canvas.onpointerdown = (e) => {
+      e.preventDefault()
+      canvas.setPointerCapture(e.pointerId)
+      dibujando = true
+      const p = pos(e)
+      ctx.beginPath()
+      ctx.moveTo(p.x, p.y)
+      ctx.lineTo(p.x + 0.1, p.y + 0.1)
+      ctx.stroke()
+      tieneTrazo = true
+    }
+    canvas.onpointermove = (e) => {
+      if (!dibujando) return
+      e.preventDefault()
+      const p = pos(e)
+      ctx.lineTo(p.x, p.y)
+      ctx.stroke()
+      tieneTrazo = true
+    }
+    const soltar = () => { dibujando = false }
+    canvas.onpointerup = soltar
+    canvas.onpointercancel = soltar
+
+    const bLim = $('#rfir-limpiar')
+    if (bLim) {
+      bLim.onclick = () => {
+        ctx.fillStyle = '#ffffff'
+        ctx.fillRect(0, 0, canvas.width, canvas.height)
+        tieneTrazo = false
+      }
+    }
+    const cerrar = () => {
+      if (ST.guardandoFirma) return
+      ST.firmarAlbId = null
+      pintar()
+    }
+    const bCan = $('#rfir-cancel'); if (bCan) bCan.onclick = cerrar
+    const bg = $('#rfir-bg'); if (bg) bg.onclick = (e) => { if (e.target === bg) cerrar() }
+
+    form.onsubmit = async (e) => {
+      e.preventDefault()
+      if (ST.guardandoFirma) return
+      const nombre = $('#rfir-nom')?.value.trim() || ''
+      const dni = $('#rfir-dni')?.value.trim() || ''
+      const rep = $('#rfir-rep')?.value.trim() || null
+      if (!nombre) { toast('Escribe el nombre de quien recibe'); $('#rfir-nom')?.focus(); return }
+      if (!dni) { toast('Escribe el DNI / NIF de quien recibe'); $('#rfir-dni')?.focus(); return }
+      if (!tieneTrazo) { toast('Pide al receptor que firme en el recuadro'); return }
+
+      const firma = canvas.toDataURL('image/png')
+      ST.guardandoFirma = true
+      const bOk = $('#rfir-ok'); if (bOk) { bOk.disabled = true; bOk.textContent = 'Guardando firma…' }
+      try {
+        const alb = await Nube.api('rpc/tn_firmar_albaran_regalo', 'POST', {
+          p_id: ST.firmarAlbId,
+          p_nombre: nombre,
+          p_dni: dni,
+          p_firma: firma,
+          p_repartidor: rep,
+        })
+        if (alb?.id) {
+          const i = ST.albaranes.findIndex((x) => x.id === alb.id)
+          if (i >= 0) ST.albaranes[i] = alb
+          ST.detAlbId = alb.id
+        }
+        ST.firmarAlbId = null
+        ST.guardandoFirma = false
+        toast(`Albarán ${alb?.numero || ''} firmado y entregado`)
+        pintar()
+      } catch (err) {
+        ST.guardandoFirma = false
+        if (bOk) { bOk.disabled = false; bOk.textContent = 'Confirmar entrega y firma' }
+        toast('No se pudo guardar la firma: ' + err.message)
+      }
+    }
+  }
+
   function pintar() {
     const main = $('#main')
     if (!puede()) {
-      main.innerHTML = '<h1>Albaranes de regalo</h1><div class="card"><p>Este apartado es solo para <b>gerente, oficina y dependienta</b>.</p><a class="btn" href="#/">Volver al inicio</a></div>'
+      main.innerHTML = '<h1>Albaranes de regalo</h1><div class="card"><p>Este apartado es solo para <b>gerente, oficina, dependienta y repartidor</b>.</p><a class="btn" href="#/">Volver al inicio</a></div>'
       return
     }
+    if (!puedeGestionar() && ST.tab !== 'albaranes') ST.tab = 'albaranes'
     main.innerHTML = `
       <div class="reg-cab">
         <div>
           <h1>Albaranes de regalo</h1>
-          <div class="mut">Albaranes de envío sin tocar stock en Sage 50 y base de datos de destinatarios</div>
+          <div class="mut">${esRepartidor() ? 'Entregas de regalo pendientes y recogida de firma en el móvil' : 'Albaranes de envío sin tocar stock en Sage 50 y base de datos de destinatarios'}</div>
         </div>
       </div>
       ${renderTabs()}
       <div id="reg-body">
         ${ST.tab === 'albaranes' ? renderAlbaranes() : ST.tab === 'nuevo' ? renderFormAlbaran() : ST.tab === 'lote' ? renderFormLote() : renderDestinatarios()}
-      </div>`
+      </div>
+      ${renderModalFirma()}`
     enlazarEventos()
+    enlazarModalFirma()
   }
 
   function leerFormActual() {
@@ -1050,6 +1275,7 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     const ano = $('#reg-ano-alb'); if (ano) ano.onchange = () => { ST.anoAlb = ano.value; pintar() }
     const bn = $('#reg-btn-nuevo'); if (bn) bn.onclick = () => { ST.form = nuevoBorrador(); ST.tab = 'nuevo'; pintar() }
     const bl = $('#reg-btn-lote'); if (bl) bl.onclick = () => { if (!ST.lote) ST.lote = nuevoLote(); ST.tab = 'lote'; pintar() }
+    const bCsv = $('#reg-btn-csv'); if (bCsv) bCsv.onclick = () => exportarExcel(filtrarAlbaranes())
 
     const bPrintLote = $('#reg-print-ultimo-lote')
     if (bPrintLote) {
@@ -1092,6 +1318,13 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
         if (e.target.closest('button,a,input')) return
         const id = tr.dataset.albVer
         ST.detAlbId = ST.detAlbId === id ? null : id
+        pintar()
+      }
+    })
+    $$('[data-alb-firmar]').forEach((b) => {
+      b.onclick = (e) => {
+        e.stopPropagation()
+        ST.firmarAlbId = b.dataset.albFirmar
         pintar()
       }
     })
@@ -1844,6 +2077,8 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     ST.selAlb = new Set()
     ST.ultimoLote = null
     ST.guardandoLote = false
+    ST.firmarAlbId = null
+    ST.guardandoFirma = false
     const area = $('#reg-print-area')
     if (area) area.innerHTML = ''
   }

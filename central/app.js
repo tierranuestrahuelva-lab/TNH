@@ -58,7 +58,7 @@ const MODULOS = [
   { id: 'clientes', c: 'Clientes', p: 'ventas', g: 'gestion', v: 1, n: 'Clientes', d: 'Fichas de Sage por vendedor, ruta y tarifa' },
   { id: 'precios', c: 'Precios', p: 'almacen', g: 'gestion', v: 1, n: 'Precios y stock', d: 'Tarifas, stock de tienda y nave, y lotes' },
   { id: 'tpv', p: 'tpv', g: 'venta', n: 'TPV tienda', d: 'Cobrar en tienda con lector, cámara y ticket', url: '../tpv/' },
-  { id: 'regalos', c: 'Regalos', p: null, no: ['comercial', 'almacen', 'repartidor'], g: 'venta', r: '#/regalos', n: 'Albaranes de regalo', d: 'Albaranes de envío sin tocar stock y base de datos de destinatarios' },
+  { id: 'regalos', c: 'Regalos', p: null, no: ['comercial', 'almacen'], g: 'venta', r: '#/regalos', n: 'Albaranes de regalo', d: 'Albaranes de envío sin tocar stock y base de datos de destinatarios' },
   { id: 'guia', p: null, no: ['repartidor', 'almacen'], g: 'venta', n: 'Guía de vinos', d: 'Fichas, precios PVP y asistente para el mostrador', url: '../guia/' },
   { id: 'vinos', p: null, no: ['repartidor', 'almacen'], g: 'venta', n: 'Web de vinos', d: 'Tienda online para clientes', url: '../vinos/' },
   { id: 'club', p: 'ventas', g: 'venta', n: 'Club de Vinos', d: 'Altas de socios y exportación a Sage', url: '../club/' },

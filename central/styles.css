@@ -215,6 +215,13 @@ a.personal-tarjeta{text-decoration:none}
 .reg-lote-tbl input,.reg-lote-tbl select{padding:6px 7px!important;font-size:13px!important;border-radius:7px!important}
 .reg-lote-tbl td{padding:5px 6px}
 .reg-chk{width:18px;height:18px;cursor:pointer;vertical-align:middle}
+.reg-firma-box{margin-top:10px;padding:10px 12px;border:1px solid #cde8d5;border-radius:10px;background:#f4fbf6;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.reg-firma-img{max-height:84px;max-width:240px;background:#fff;border:1px solid var(--bor);border-radius:8px;padding:4px}
+.reg-modal-bg{position:fixed;inset:0;background:rgba(15,15,20,.55);z-index:2000;display:flex;align-items:center;justify-content:center;padding:12px}
+.reg-modal{background:#fff;border-radius:14px;max-width:520px;width:100%;max-height:92vh;overflow-y:auto;padding:16px;box-shadow:0 16px 42px rgba(0,0,0,.28)}
+.reg-modal h2{margin:0 0 6px;font-size:18px;color:var(--m)}
+.reg-canvas-wrap{margin-top:10px}
+.reg-canvas{width:100%;height:190px;border:2px dashed #b771a0;border-radius:10px;background:#fff;touch-action:none;cursor:crosshair;display:block}
 #reg-print-area{display:none}
 @media print{
   @page{size:A4 portrait;margin:14mm}
@@ -223,6 +230,8 @@ a.personal-tarjeta{text-decoration:none}
   body.reg-imprimiendo #reg-print-area{display:block!important}
   .reg-hoja{font-family:Fira,system-ui,sans-serif;color:#111;font-size:13px;line-height:1.45}
   .reg-hoja+.reg-hoja{break-before:page;page-break-before:always}
+  .reg-h-firmado{padding:4px!important;display:flex;align-items:center;justify-content:center}
+  .reg-h-firmado img{max-height:58px;max-width:100%;display:block}
   .reg-h-top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding-bottom:14px;border-bottom:2px solid #830040}
   .reg-h-marca img{height:44px;display:block;margin-bottom:6px}
   .reg-h-contacto{font-size:11px;color:#555;line-height:1.4}
