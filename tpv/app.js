@@ -1,6 +1,6 @@
 'use strict';
 /* TPV Tierra Nuestra — app de caja en el navegador. Datos en este dispositivo (IndexedDB + localStorage). */
-const VERSION = '1.1.1';
+const VERSION = '1.1.2';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const LS = {
   get(k, d) { try { const v = localStorage.getItem('tpv_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -24,8 +24,8 @@ function parseEur(s) {
 
 /* ---------- configuración ---------- */
 const CFG0 = {
-  empresa: { comercial: 'Tierra Nuestra', nombre: 'CONSTANTIN BECERRA S.L.', nif: 'B21295688', dir: 'C/ Fernando el Católico, 34', cp: '21003 Huelva', tel: '959 541 579', web: 'tierranuestra.es', email: 'tnh@tierranuestrahuelva.es', insta: '@tierranuestra.es' },
-  serie: 'T', serieDev: 'D', papel: 80, logo: true, qr: true, qrUrl: 'https://tierranuestrahuelva-lab.github.io/TNH/vinos/#/', codigoBarras: true,
+  empresa: { comercial: 'Tierra Nuestra', nombre: 'CONSTANTIN BECERRA S.L.', nif: 'B21295688', dir: 'C/ Fernando el Católico, 34', cp: '21003 Huelva', tel: '959 541 579', web: 'www.tierranuestrahuelva.es', email: 'tnh@tierranuestrahuelva.es', insta: '@tierranuestra.es' },
+  serie: 'T', serieDev: 'D', papel: 80, logo: true, qr: true, qrUrl: 'https://www.tierranuestrahuelva.es', codigoBarras: true,
   pie: 'Gracias por su visita\nCambios y devoluciones en 15 días\npresentando este ticket',
   autoPrint: true, copias: 1, imprimirZ: true, limiteSimplificada: 300000,
   adminPin: '1234', operarios: [{ id: 'op1', nombre: 'Tienda', pin: '0000' }],
@@ -39,7 +39,8 @@ function deepMerge(a, b) {
   return a;
 }
 let CFG = deepMerge(JSON.parse(JSON.stringify(CFG0)), LS.get('cfg', {}));
-if (CFG.qrUrl === 'https://tierranuestra.es') CFG.qrUrl = CFG0.qrUrl;
+if (['https://tierranuestra.es', 'https://tierranuestrahuelva-lab.github.io/TNH/vinos/#/', 'https://tierranuestrahuelva-lab.github.io/TNH/vinos/'].includes(CFG.qrUrl)) CFG.qrUrl = CFG0.qrUrl;
+if (CFG.empresa.web === 'tierranuestra.es') CFG.empresa.web = CFG0.empresa.web;
 const saveCfg = () => LS.set('cfg', CFG);
 
 const FAMS = [
