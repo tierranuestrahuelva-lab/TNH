@@ -1103,7 +1103,8 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     ctx.lineJoin = 'round'
 
     let dibujando = false
-    let tieneTrazo = false
+    let trazoLen = 0
+    let ultimoP = null
     const pos = (e) => {
       const r = canvas.getBoundingClientRect()
       return {
@@ -1116,21 +1117,20 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
       canvas.setPointerCapture(e.pointerId)
       dibujando = true
       const p = pos(e)
+      ultimoP = p
       ctx.beginPath()
       ctx.moveTo(p.x, p.y)
-      ctx.lineTo(p.x + 0.1, p.y + 0.1)
-      ctx.stroke()
-      tieneTrazo = true
     }
     canvas.onpointermove = (e) => {
       if (!dibujando) return
       e.preventDefault()
       const p = pos(e)
+      if (ultimoP) trazoLen += Math.hypot(p.x - ultimoP.x, p.y - ultimoP.y)
+      ultimoP = p
       ctx.lineTo(p.x, p.y)
       ctx.stroke()
-      tieneTrazo = true
     }
-    const soltar = () => { dibujando = false }
+    const soltar = () => { dibujando = false; ultimoP = null }
     canvas.onpointerup = soltar
     canvas.onpointercancel = soltar
 
@@ -1139,7 +1139,8 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
       bLim.onclick = () => {
         ctx.fillStyle = '#ffffff'
         ctx.fillRect(0, 0, canvas.width, canvas.height)
-        tieneTrazo = false
+        trazoLen = 0
+        ultimoP = null
       }
     }
     const cerrar = () => {
@@ -1158,8 +1159,9 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
       const rep = $('#rfir-rep')?.value.trim() || null
       if (!nombre) { toast('Escribe el nombre de quien recibe'); $('#rfir-nom')?.focus(); return }
       if (!dni) { toast('Escribe el DNI / NIF de quien recibe'); $('#rfir-dni')?.focus(); return }
-      if (!tieneTrazo) { toast('Pide al receptor que firme en el recuadro'); return }
+      if (trazoLen < 25) { toast('Pide al receptor que trace su firma en el recuadro'); return }
 
+      const albActual = ST.albaranes.find((x) => x.id === ST.firmarAlbId)
       const firma = canvas.toDataURL('image/png')
       ST.guardandoFirma = true
       const bOk = $('#rfir-ok'); if (bOk) { bOk.disabled = true; bOk.textContent = 'Guardando firma…' }
@@ -1170,6 +1172,7 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
           p_dni: dni,
           p_firma: firma,
           p_repartidor: rep,
+          p_actualizado: albActual?.actualizado || null,
         })
         if (alb?.id) {
           const i = ST.albaranes.findIndex((x) => x.id === alb.id)
@@ -1182,6 +1185,12 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
         pintar()
       } catch (err) {
         ST.guardandoFirma = false
+        if (String(err.message || '').includes('cambió desde oficina')) {
+          await cargarDatos().catch(() => {})
+          pintar()
+          toast(err.message)
+          return
+        }
         if (bOk) { bOk.disabled = false; bOk.textContent = 'Confirmar entrega y firma' }
         toast('No se pudo guardar la firma: ' + err.message)
       }
