@@ -53,7 +53,7 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
       cliente_conceptos: {},
       forma_pago: 'Transferencia bancaria',
       notas: '',
-      lineas: [{ concepto: 'Regalos de empresa en caja con logotipo o anagrama de la empresa, reparto a domicilio', cantidad: 1, precio_unit: 0, iva: 21 }],
+      lineas: [{ concepto: 'Regalos de empresa en caja con logotipo o anagrama de la empresa, reparto a domicilio', cantidad: 1, pvp_iva: 0, total_iva: 0, iva: 21 }],
       sageOrig: null,
     }
   }
@@ -78,27 +78,34 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
     const mapa = new Map()
     const out = (lineas || []).map((l) => {
       const cantidad = Number(l.cantidad) || 0
-      const precio_unit = Number(l.precio_unit) || 0
       const iva = Number(l.iva) || 0
-      const base = l.base_fija != null ? red(l.base_fija) : red(cantidad * precio_unit)
-      const cuota = red(base * iva / 100)
-      const total = red(base + cuota)
+      const factor = 1 + iva / 100
+      let total
+      if (l.total_iva != null) total = red(l.total_iva)
+      else if (l.pvp_iva != null) total = red(cantidad * (Number(l.pvp_iva) || 0))
+      else total = red(red(cantidad * (Number(l.precio_unit) || 0)) * factor)
+      const base = factor ? red(total / factor) : total
+      const cuota = red(total - base)
+      const pvp_iva = cantidad ? Math.round((total / cantidad) * 10000) / 10000 : total
+      const precio_unit = cantidad ? Math.round((base / cantidad) * 10000) / 10000 : base
       const k = String(iva)
-      if (!mapa.has(k)) mapa.set(k, { iva, base: 0, cuota: 0, total: 0 })
+      if (!mapa.has(k)) mapa.set(k, { iva, total: 0 })
       const g = mapa.get(k)
-      g.base = red(g.base + base)
-      return { concepto: l.concepto || '', cantidad, precio_unit, iva, base, cuota, total }
+      g.total = red(g.total + total)
+      return { concepto: l.concepto || '', cantidad, pvp_iva, total_iva: total, precio_unit, iva, base, cuota, total }
     })
     const resumen = [...mapa.values()]
-      .filter((g) => g.base !== 0 || out.length <= 1)
+      .filter((g) => g.total !== 0 || out.length <= 1)
       .sort((a, b) => b.iva - a.iva)
       .map((g) => {
-        const cuota = red(g.base * g.iva / 100)
-        return { iva: g.iva, base: red(g.base), cuota, total: red(g.base + cuota) }
+        const factor = 1 + g.iva / 100
+        const base = factor ? red(g.total / factor) : red(g.total)
+        const cuota = red(g.total - base)
+        return { iva: g.iva, base, cuota, total: red(g.total) }
       })
+    const total = red(resumen.reduce((s, g) => s + g.total, 0))
     const base_total = red(resumen.reduce((s, g) => s + g.base, 0))
     const iva_total = red(resumen.reduce((s, g) => s + g.cuota, 0))
-    const total = red(base_total + iva_total)
     return { lineas: out, resumen, base_total, iva_total, total }
   }
 
@@ -140,13 +147,17 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
   function lineasAgrupadasDesdeSage(det) {
     const t = det.totales_iva || []
     const cc = det.cliente?.conceptos || fac?.cliente_conceptos || {}
-    if (!t.length) return [{ concepto: conceptoSugerido(21, cc), cantidad: 1, precio_unit: 0, iva: 21 }]
-    return t.map((g) => ({
-      concepto: conceptoSugerido(g.iva, cc),
-      cantidad: 1,
-      precio_unit: red(g.base),
-      iva: Number(g.iva),
-    }))
+    if (!t.length) return [{ concepto: conceptoSugerido(21, cc), cantidad: 1, pvp_iva: 0, total_iva: 0, iva: 21 }]
+    return t.map((g) => {
+      const tot = red(g.total)
+      return {
+        concepto: conceptoSugerido(g.iva, cc),
+        cantidad: 1,
+        pvp_iva: tot,
+        total_iva: tot,
+        iva: Number(g.iva),
+      }
+    })
   }
 
   function lineasDetalleDesdeSage(det) {
@@ -154,11 +165,12 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
     if (!ls.length) return lineasAgrupadasDesdeSage(det)
     return ls.map((l) => {
       const u = Number(l.unidades) || 1
-      const base = red(l.importe)
+      const tot = red(l.importe_iva)
       return {
         concepto: l.descripcion || conceptoSugerido(l.iva_pct),
         cantidad: u,
-        precio_unit: u ? Math.round((base / u) * 10000) / 10000 : base,
+        pvp_iva: u ? Math.round((tot / u) * 10000) / 10000 : tot,
+        total_iva: tot,
         iva: Number(l.iva_pct),
       }
     })
@@ -209,13 +221,19 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
       forma_pago: item.forma_pago || 'Transferencia bancaria',
       notas: item.notas || '',
       lineas: Array.isArray(item.lineas) && item.lineas.length
-        ? item.lineas.map((l) => ({
-            concepto: l.concepto || '',
-            cantidad: Number(l.cantidad) || 1,
-            precio_unit: Number(l.precio_unit) || 0,
-            iva: Number(l.iva) || 0,
-          }))
-        : [{ concepto: 'Regalos de empresa', cantidad: 1, precio_unit: 0, iva: 21 }],
+        ? item.lineas.map((l) => {
+            const cant = Number(l.cantidad) || 1
+            const iva = Number(l.iva) || 0
+            const tot = l.total_iva != null ? red(l.total_iva) : l.total != null ? red(l.total) : red(red(cant * (Number(l.precio_unit) || 0)) * (1 + iva / 100))
+            return {
+              concepto: l.concepto || '',
+              cantidad: cant,
+              pvp_iva: cant ? Math.round((tot / cant) * 10000) / 10000 : tot,
+              total_iva: tot,
+              iva,
+            }
+          })
+        : [{ concepto: 'Regalos de empresa en caja con logotipo o anagrama de la empresa, reparto a domicilio', cantidad: 1, pvp_iva: 0, total_iva: 0, iva: 21 }],
       sageOrig: item.total_sage != null
         ? { factura: item.factura_sage, base_total: Number(item.base_sage), total: Number(item.total_sage), totales_iva: [], lineas: [] }
         : null,
@@ -541,8 +559,8 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
                     </div>
                   </div>
                   <label class="fac-lin-n">Cant.<input type="number" step="any" class="fl-cant" data-li="${i}" value="${l.cantidad}" /></label>
-                  <label class="fac-lin-n">Precio s/IVA<input type="number" step="any" class="fl-prec" data-li="${i}" value="${l.precio_unit}" /></label>
-                  <label class="fac-lin-n">Base<input type="number" step="0.01" class="fl-base" data-li="${i}" value="${lc.base.toFixed(2)}" /></label>
+                  <label class="fac-lin-n">PVP c/IVA<input type="number" step="any" class="fl-pvp" data-li="${i}" value="${lc.pvp_iva}" /></label>
+                  <label class="fac-lin-n">Total c/IVA<input type="number" step="0.01" class="fl-tot" data-li="${i}" value="${lc.total.toFixed(2)}" /></label>
                   <label class="fac-lin-iva">IVA
                     <select class="fl-iva" data-li="${i}">
                       ${ivaOpts.map((v) => `<option value="${v}" ${Number(l.iva) === v ? 'selected' : ''}>${v} %</option>`).join('')}
@@ -553,6 +571,7 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
                     <button type="button" class="btn sm sec fl-dup" data-li="${i}" title="Duplicar línea">⧉</button>
                     <button type="button" class="btn sm sec fl-del" data-li="${i}" title="Borrar línea">✕</button>
                   </div>
+                  <div class="mut fl-ded" data-li="${i}" style="grid-column:1 / -1;font-size:12px">Base deducida: <b>${eur(lc.base)}</b> · IVA (${cantFmt(lc.iva)} %): <b>${eur(lc.cuota)}</b></div>
                 </div>`
             }).join('')}
           </div>
@@ -666,6 +685,10 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
     const calc = calcular(fac.lineas)
     const hoja = $('#fac-hoja')
     if (hoja) hoja.outerHTML = htmlHojaA4(calc)
+    document.querySelectorAll('.fl-ded').forEach((el) => {
+      const lc = calc.lineas[+el.dataset.li]
+      if (lc) el.innerHTML = `Base deducida: <b>${eur(lc.base)}</b> · IVA (${cantFmt(lc.iva)} %): <b>${eur(lc.cuota)}</b>`
+    })
     const cuadreEl = $('.fac-cuadre')
     if (cuadreEl) {
       cuadreEl.outerHTML = cuadreSage(calc)
@@ -678,11 +701,12 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
     if (!fac.sageOrig || !fac.lineas.length) return
     const i = fac.lineas.length - 1
     const calc = calcular(fac.lineas)
-    const diffBase = red(Number(fac.sageOrig.base_total) - calc.base_total)
+    const diffTot = red(Number(fac.sageOrig.total) - calc.total)
     const l = fac.lineas[i]
-    const nuevaBase = red(calc.lineas[i].base + diffBase)
+    const nuevoTot = red(calc.lineas[i].total + diffTot)
     const c = Number(l.cantidad) || 1
-    l.precio_unit = c ? Math.round((nuevaBase / c) * 10000) / 10000 : nuevaBase
+    l.total_iva = nuevoTot
+    l.pvp_iva = c ? Math.round((nuevoTot / c) * 10000) / 10000 : nuevoTot
     pintar()
   }
 
@@ -763,7 +787,7 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
       })
 
       if ($('#fac-add-lin')) $('#fac-add-lin').onclick = () => {
-        fac.lineas.push({ concepto: conceptoSugerido(21), cantidad: 1, precio_unit: 0, iva: 21 })
+        fac.lineas.push({ concepto: conceptoSugerido(21), cantidad: 1, pvp_iva: 0, total_iva: 0, iva: 21 })
         pintar()
       }
 
@@ -809,29 +833,36 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
       document.querySelectorAll('.fl-cant').forEach((el) => {
         el.oninput = () => {
           const i = +el.dataset.li
-          fac.lineas[i].cantidad = Number(el.value) || 0
-          const baseEl = document.querySelector(`.fl-base[data-li="${i}"]`)
-          if (baseEl) baseEl.value = red(fac.lineas[i].cantidad * (Number(fac.lineas[i].precio_unit) || 0)).toFixed(2)
+          const c = Number(el.value) || 0
+          fac.lineas[i].cantidad = c
+          const tot = red(c * (Number(fac.lineas[i].pvp_iva) || 0))
+          fac.lineas[i].total_iva = tot
+          const totEl = document.querySelector(`.fl-tot[data-li="${i}"]`)
+          if (totEl) totEl.value = tot.toFixed(2)
           actualizarPreviewSinPerderFoco()
         }
       })
-      document.querySelectorAll('.fl-prec').forEach((el) => {
+      document.querySelectorAll('.fl-pvp').forEach((el) => {
         el.oninput = () => {
           const i = +el.dataset.li
-          fac.lineas[i].precio_unit = Number(el.value) || 0
-          const baseEl = document.querySelector(`.fl-base[data-li="${i}"]`)
-          if (baseEl) baseEl.value = red((Number(fac.lineas[i].cantidad) || 0) * fac.lineas[i].precio_unit).toFixed(2)
+          const pvp = Number(el.value) || 0
+          fac.lineas[i].pvp_iva = pvp
+          const tot = red((Number(fac.lineas[i].cantidad) || 0) * pvp)
+          fac.lineas[i].total_iva = tot
+          const totEl = document.querySelector(`.fl-tot[data-li="${i}"]`)
+          if (totEl) totEl.value = tot.toFixed(2)
           actualizarPreviewSinPerderFoco()
         }
       })
-      document.querySelectorAll('.fl-base').forEach((el) => {
+      document.querySelectorAll('.fl-tot').forEach((el) => {
         el.oninput = () => {
           const i = +el.dataset.li
-          const b = Number(el.value) || 0
+          const tot = Number(el.value) || 0
           const c = Number(fac.lineas[i].cantidad) || 1
-          fac.lineas[i].precio_unit = Math.round((b / c) * 10000) / 10000
-          const precEl = document.querySelector(`.fl-prec[data-li="${i}"]`)
-          if (precEl) precEl.value = fac.lineas[i].precio_unit
+          fac.lineas[i].total_iva = tot
+          fac.lineas[i].pvp_iva = Math.round((tot / c) * 10000) / 10000
+          const pvpEl = document.querySelector(`.fl-pvp[data-li="${i}"]`)
+          if (pvpEl) pvpEl.value = fac.lineas[i].pvp_iva
           actualizarPreviewSinPerderFoco()
         }
       })
