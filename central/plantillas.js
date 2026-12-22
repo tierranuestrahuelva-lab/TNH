@@ -69,11 +69,14 @@ window.TNPlantillasCompra = function ({ Nube, P, $, h, toast, preparar }) {
     const esRose = /rose|rosado/i.test(norm(art.nombre))
     const esMini = /mini|200\s*ml|20\s*cl/i.test(art.nombre)
     const esMedia = /375|37[\.,]5|50\s*cl|1\/2|3\/8/i.test(art.nombre)
+    if (!palabras.length) return null
     let mejor = null, mejorP = 0
     for (const c of catalogo) {
       const nc = norm(c.nombre + ' ' + (c.formato || ''))
-      let p = 0
-      for (const w of palabras) if (nc.includes(w)) p += w.length >= 5 ? 3 : 2
+      let pPalabras = 0
+      for (const w of palabras) if (nc.includes(w)) pPalabras += w.length >= 5 ? 3 : 2
+      if (pPalabras < 2) continue
+      let p = pPalabras
       const cMag = /magnum|1[\.,]5|150/i.test(c.nombre + ' ' + (c.formato || ''))
       const cEst = /estuche/i.test(c.nombre)
       const cRose = /rose|rosado/i.test(nc)
@@ -295,6 +298,19 @@ window.TNPlantillasCompra = function ({ Nube, P, $, h, toast, preparar }) {
     let notas = pedido.notas || ''
     let filasEstado = []
 
+    const calcularCantidad = (udsOrig, uniOrig, modoPl, udsCaja) => {
+      if (!(udsOrig > 0)) return { valor: '', aviso: '' }
+      const uc = Math.max(1, Number(udsCaja) || 1)
+      if (modoPl === 'cajas') {
+        if (uniOrig === 'cajas') return { valor: String(udsOrig), aviso: '' }
+        const cajas = udsOrig / uc
+        if (Math.abs(cajas - Math.round(cajas)) < 1e-6) return { valor: String(Math.round(cajas)), aviso: '' }
+        return { valor: String(Math.round(cajas * 100) / 100), aviso: `No es caja completa (${udsOrig} bot. ÷ ${uc}/caja)` }
+      }
+      if (uniOrig === 'cajas') return { valor: String(udsOrig * uc), aviso: '' }
+      return { valor: String(udsOrig), aviso: uc > 1 && udsOrig % uc !== 0 ? `No es caja completa (múltiplo de ${uc})` : '' }
+    }
+
     const calcularFilas = () => {
       const cfg = actual.config || {}
       const cat = cfg.catalogo || []
@@ -302,35 +318,19 @@ window.TNPlantillasCompra = function ({ Nube, P, $, h, toast, preparar }) {
       filasEstado = (pedido.lineas || []).map((l) => {
         const cod = String(l.codigo || l.art || '')
         const eq = eqMap.get(cod)
+        const sug = !eq ? sugerirFila({ cod, nombre: l.nombre, ean: l.ean }, cat) : null
         const udsOrig = Number(l.cantidad != null ? l.cantidad : l.uds) || 0
         const uniOrig = l.unidad || 'botellas'
         const modoPl = eq?.unidad_plantilla || cfg.modo_cantidad || 'cajas'
-        const udsCaja = Number(eq?.uds_caja) || (cat.find((c) => c.fila === eq?.fila)?.ud_caja) || (modoPl === 'cajas' ? 6 : 1)
-        let valor = '', aviso = ''
-        if (udsOrig > 0) {
-          if (modoPl === 'cajas') {
-            if (uniOrig === 'cajas') valor = String(udsOrig)
-            else {
-              const cajas = udsOrig / udsCaja
-              if (Math.abs(cajas - Math.round(cajas)) < 1e-6) valor = String(Math.round(cajas))
-              else { valor = String(Math.round(cajas * 100) / 100); aviso = `No es caja completa (${udsOrig} bot. ÷ ${udsCaja}/caja)` }
-            }
-          } else {
-            if (uniOrig === 'cajas') valor = String(udsOrig * udsCaja)
-            else {
-              valor = String(udsOrig)
-              if (udsCaja > 1 && udsOrig % udsCaja !== 0) aviso = `No es caja completa (múltiplo de ${udsCaja})`
-            }
-          }
-        }
-        const sug = !eq ? sugerirFila({ cod, nombre: l.nombre, ean: l.ean }, cat) : null
+        const udsCaja = Number(eq?.uds_caja) || Number(eq ? cat.find((c) => c.fila === eq.fila)?.ud_caja : sug?.ud_caja) || (modoPl === 'cajas' ? 6 : 1)
+        const { valor, aviso } = calcularCantidad(udsOrig, uniOrig, modoPl, udsCaja)
         return {
           cod, nombre: l.nombre || cod, udsOrig, uniOrig,
           fila: eq ? eq.fila : (sug ? sug.fila : ''),
           enlazado: !!eq,
           sugerido: !eq && !!sug,
           guardarEq: !eq && !!sug && puedeEditar(),
-          udsCaja: eq ? udsCaja : (sug?.ud_caja || udsCaja),
+          udsCaja,
           modoPl, valor, obs: '', aviso,
         }
       })
@@ -359,7 +359,7 @@ window.TNPlantillasCompra = function ({ Nube, P, $, h, toast, preparar }) {
             <td>
               <select data-pl-fila="${i}" class="pl-fila-sel">
                 <option value="">— No incluir en el Excel —</option>
-                ${cat.map((c) => `<option value="${c.fila}"${Number(f.fila) === c.fila ? ' selected' : ''}>F${c.fila}${c.ref ? ' · ' + h(c.ref) : ''} · ${h(c.nombre)}${c.formato ? ' (' + h(c.formato) + ')' : ''}${c.ud_caja > 1 ? ' [c/' + c.ud_caja + ']' : ''}</option>`).join('')}
+                ${cat.map((c) => `<option value="${h(c.fila)}"${Number(f.fila) === Number(c.fila) ? ' selected' : ''}>F${h(c.fila)}${c.ref ? ' · ' + h(c.ref) : ''} · ${h(c.nombre)}${c.formato ? ' (' + h(c.formato) + ')' : ''}${Number(c.ud_caja) > 1 ? ' [c/' + h(c.ud_caja) + ']' : ''}</option>`).join('')}
               </select>
               ${!f.enlazado && puedeEditar() ? `<label class="pl-chk"><input type="checkbox" data-pl-save="${i}"${f.guardarEq ? ' checked' : ''}> Guardar esta equivalencia para próximos pedidos</label>` : ''}
             </td>
@@ -395,12 +395,10 @@ window.TNPlantillasCompra = function ({ Nube, P, $, h, toast, preparar }) {
           const f = filasEstado[idx]; f.fila = fila
           const item = cat.find((c) => c.fila === fila)
           if (item && item.ud_caja) {
-            f.udsCaja = item.ud_caja
-            if (f.modoPl === 'cajas' && f.uniOrig !== 'cajas' && f.udsOrig > 0) {
-              const cajas = f.udsOrig / f.udsCaja
-              f.valor = String(Math.abs(cajas - Math.round(cajas)) < 1e-6 ? Math.round(cajas) : Math.round(cajas * 100) / 100)
-              f.aviso = Math.abs(cajas - Math.round(cajas)) < 1e-6 ? '' : `No es caja completa (${f.udsOrig} bot. ÷ ${f.udsCaja}/caja)`
-            }
+            f.udsCaja = Number(item.ud_caja) || f.udsCaja
+            const calc = calcularCantidad(f.udsOrig, f.uniOrig, f.modoPl, f.udsCaja)
+            f.valor = calc.valor
+            f.aviso = calc.aviso
           }
           if (fila && !f.enlazado && puedeEditar()) f.guardarEq = true
           pintar()
@@ -513,8 +511,8 @@ window.TNPlantillasCompra = function ({ Nube, P, $, h, toast, preparar }) {
             <h3 style="margin-top:14px">Columnas de la plantilla</h3>
             <div class="pl-grid">
               <label>Hoja del Excel${hojas.length > 1 ? `<select id="f-hoja">${hojas.map((s) => `<option value="${h(s)}"${s === cfg.hoja ? ' selected' : ''}>${h(s)}</option>`).join('')}</select>` : `<input id="f-hoja" required value="${h(cfg.hoja || '')}" placeholder="Ej. PEDIDO o Hoja1">`}</label>
-              <label>Primera fila de productos<input type="number" id="f-ini" min="1" value="${cfg.fila_inicio || 2}" required></label>
-              <label>Última fila de productos<input type="number" id="f-fin" min="1" value="${cfg.fila_fin || 100}" required></label>
+              <label>Primera fila de productos<input type="number" id="f-ini" min="1" value="${h(cfg.fila_inicio || 2)}" required></label>
+              <label>Última fila de productos<input type="number" id="f-fin" min="1" value="${h(cfg.fila_fin || 100)}" required></label>
               <label>Columna nombre/vino<input id="f-cnom" value="${h(cfg.col_nombre || 'A')}" required maxlength="3"></label>
               <label>Columna cantidad a rellenar<input id="f-ccant" value="${h(cfg.col_cantidad || 'C')}" required maxlength="3"></label>
               <label>La plantilla pide<select id="f-modo"><option value="cajas"${cfg.modo_cantidad === 'cajas' ? ' selected' : ''}>Cajas</option><option value="botellas"${cfg.modo_cantidad === 'botellas' ? ' selected' : ''}>Botellas / unidades</option></select></label>
@@ -565,6 +563,9 @@ window.TNPlantillasCompra = function ({ Nube, P, $, h, toast, preparar }) {
           try {
             const up = (id) => ($(id)?.value || '').trim().toUpperCase().replace(/[^A-Z]/g, '')
             const upCell = (id) => ($(id)?.value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '')
+            const prevCfg = { ...cfg }
+            const prevCant = cfg.col_cantidad || ''
+            const prevObs = cfg.col_obs || ''
             cfg.hoja = $('#f-hoja').value.trim()
             cfg.fila_inicio = +$('#f-ini').value || 2
             cfg.fila_fin = +$('#f-fin').value || 100
@@ -576,12 +577,34 @@ window.TNPlantillasCompra = function ({ Nube, P, $, h, toast, preparar }) {
             cfg.col_formato = up('#f-cfmt')
             cfg.col_ud_caja = up('#f-cud')
             cfg.col_obs = up('#f-cobs')
-            cfg.limpiar_cols = [...new Set([...(cfg.limpiar_cols || []), cfg.col_cantidad, cfg.col_obs].filter(Boolean))]
+            const quitarLimpiar = new Set([prevCant !== cfg.col_cantidad ? prevCant : '', prevObs !== cfg.col_obs ? prevObs : ''].filter(Boolean))
+            cfg.limpiar_cols = [...new Set([...(cfg.limpiar_cols || []).filter((c) => !quitarLimpiar.has(c)), cfg.col_cantidad, cfg.col_obs].filter(Boolean))]
             cfg.cabecera = { ...(cfg.cabecera || {}), fecha: upCell('#f-cfecha'), pedido: upCell('#f-cped'), notas: upCell('#f-cnot') }
-            if (nuevoWB) cfg.catalogo = extraerCatalogoDeWB(nuevoWB, cfg)
+            const cambioEstructura = !!(pl && !nuevoWB && (
+              (prevCfg.hoja || '') !== (cfg.hoja || '') ||
+              Number(prevCfg.fila_inicio) !== Number(cfg.fila_inicio) ||
+              Number(prevCfg.fila_fin) !== Number(cfg.fila_fin) ||
+              (prevCfg.col_nombre || '') !== (cfg.col_nombre || '') ||
+              (prevCfg.col_ref || '') !== (cfg.col_ref || '') ||
+              (prevCfg.col_ean || '') !== (cfg.col_ean || '') ||
+              (prevCfg.col_formato || '') !== (cfg.col_formato || '') ||
+              (prevCfg.col_ud_caja || '') !== (cfg.col_ud_caja || '') ||
+              (prevCfg.modo_cantidad || '') !== (cfg.modo_cantidad || '')
+            ))
+            let wbParaCat = nuevoWB
+            if (cambioEstructura) {
+              const [ExcelJS, archRows] = await Promise.all([
+                cargarExcelJS(),
+                api('tn_plantillas_compra_archivo?select=archivo_b64&plantilla_id=eq.' + encodeURIComponent(pl.id)),
+              ])
+              if (!archRows?.length || !archRows[0].archivo_b64) throw new Error('No se encontró el archivo Excel guardado de esta plantilla')
+              wbParaCat = new ExcelJS.Workbook()
+              await wbParaCat.xlsx.load(b64ABuf(archRows[0].archivo_b64))
+            }
+            if (wbParaCat) cfg.catalogo = extraerCatalogoDeWB(wbParaCat, cfg)
             let equivalencias = pl?.equivalencias || []
             let msgRe = ''
-            if (pl && nuevoB64 && equivalencias.length) {
+            if (pl && (nuevoB64 || cambioEstructura) && equivalencias.length) {
               const r = reenlazarEquivalencias(equivalencias, cfg.catalogo || [])
               equivalencias = r.conservadas
               msgRe = r.perdidas.length ? ` · ${r.conservadas.length} enlaces conservados, ${r.perdidas.length} cambiaron de referencia` : ` · los ${r.conservadas.length} enlaces se han mantenido`
@@ -648,9 +671,9 @@ window.TNPlantillasCompra = function ({ Nube, P, $, h, toast, preparar }) {
             ${eqs.map((e, i) => `<tr>
               <td><b>${h(e.nombre_sage)}</b><div class="mut">${h(e.cod_sage)}</div></td>
               <td>${puedeEditar()
-                ? `<select data-eq-fila="${i}" class="pl-fila-sel">${cat.map((c) => `<option value="${c.fila}"${c.fila === e.fila ? ' selected' : ''}>F${c.fila}${c.ref ? ' · ' + h(c.ref) : ''} · ${h(c.nombre)}${c.formato ? ' (' + h(c.formato) + ')' : ''}${c.ud_caja > 1 ? ' [c/' + c.ud_caja + ']' : ''}</option>`).join('')}</select>`
-                : `Fila ${e.fila}${e.ref_bodega ? ' · ' + h(e.ref_bodega) : ''} · ${h(e.nombre_bodega)}`}</td>
-              <td>${puedeEditar() ? `<input type="number" min="1" step="1" value="${e.uds_caja || 6}" data-eq-ud="${i}" style="width:70px">` : h(e.uds_caja || 1)}</td>
+                ? `<select data-eq-fila="${i}" class="pl-fila-sel">${cat.map((c) => `<option value="${h(c.fila)}"${Number(c.fila) === Number(e.fila) ? ' selected' : ''}>F${h(c.fila)}${c.ref ? ' · ' + h(c.ref) : ''} · ${h(c.nombre)}${c.formato ? ' (' + h(c.formato) + ')' : ''}${Number(c.ud_caja) > 1 ? ' [c/' + h(c.ud_caja) + ']' : ''}</option>`).join('')}</select>`
+                : `Fila ${h(e.fila)}${e.ref_bodega ? ' · ' + h(e.ref_bodega) : ''} · ${h(e.nombre_bodega)}`}</td>
+              <td>${puedeEditar() ? `<input type="number" min="1" step="1" value="${h(e.uds_caja || 6)}" data-eq-ud="${i}" style="width:70px">` : h(e.uds_caja || 1)}</td>
               ${puedeEditar() ? `<td><button type="button" class="btn sm sec" data-eq-del="${i}">Quitar</button></td>` : ''}
             </tr>`).join('')}
           </table></div>` : '<div class="card mut">Aún no hay artículos enlazados. Busca un artículo arriba para enlazarlo.</div>'}`
@@ -670,9 +693,9 @@ window.TNPlantillasCompra = function ({ Nube, P, $, h, toast, preparar }) {
                 <td><b>${h(a.nombre)}</b><div class="mut">${h(a.cod)}${a.bodega ? ' · ' + h(a.bodega) : ''}${a.ean ? ' · EAN ' + h(a.ean) : ''}</div></td>
                 <td><select data-add-fila="${i}" class="pl-fila-sel">
                   <option value="">— Elegir fila del Excel —</option>
-                  ${cat.map((c) => `<option value="${c.fila}"${sug && c.fila === sug.fila ? ' selected' : ''}>F${c.fila}${c.ref ? ' · ' + h(c.ref) : ''} · ${h(c.nombre)}${c.formato ? ' (' + h(c.formato) + ')' : ''}${c.ud_caja > 1 ? ' [c/' + c.ud_caja + ']' : ''}</option>`).join('')}
+                  ${cat.map((c) => `<option value="${h(c.fila)}"${sug && Number(c.fila) === Number(sug.fila) ? ' selected' : ''}>F${h(c.fila)}${c.ref ? ' · ' + h(c.ref) : ''} · ${h(c.nombre)}${c.formato ? ' (' + h(c.formato) + ')' : ''}${Number(c.ud_caja) > 1 ? ' [c/' + h(c.ud_caja) + ']' : ''}</option>`).join('')}
                 </select></td>
-                <td><input type="number" min="1" step="1" value="${sug?.ud_caja || (cfg.modo_cantidad === 'cajas' ? 6 : 1)}" data-add-ud="${i}" style="width:70px"></td>
+                <td><input type="number" min="1" step="1" value="${h(sug?.ud_caja || (cfg.modo_cantidad === 'cajas' ? 6 : 1))}" data-add-ud="${i}" style="width:70px"></td>
                 <td><button type="button" class="btn sm" data-add-ok="${i}">Enlazar</button></td>
               </tr>`
             }).join('')}</table></div>`
