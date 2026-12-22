@@ -124,9 +124,14 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     destino.ref_venta = pref + (doc.numero || '')
     const cli = doc.cliente || {}
     if (cli.nombre && ((cli.cod && cli.cod !== '43000000') || !destino.remitente_nombre)) {
+      const mismoCli = Boolean(
+        (cli.cod && destino.remitente_cod === cli.cod)
+        || (!destino.remitente_cod && destino.remitente_nombre && norm(destino.remitente_nombre) === norm(cli.nombre))
+      )
       destino.remitente_cod = cli.cod && cli.cod !== '43000000' ? cli.cod : (destino.remitente_cod || '')
       destino.remitente_nombre = cli.nombre
-      destino.remitente_telefono = cli.telefono || ''
+      if (cli.telefono) destino.remitente_telefono = cli.telefono
+      else if (!mismoCli) destino.remitente_telefono = ''
     }
     destino.lineas = doc.lineas.map((x) => {
       const u = Math.max(1, Math.round(Number(x.unidades) || 1))
@@ -2094,12 +2099,12 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
         bCargarDests.onclick = () => {
           leerLoteActual()
           const yaIds = new Set(l.destinatarios.map((d) => d.destinatario_id).filter(Boolean))
-          const yaNoms = new Set(l.destinatarios.map((d) => norm(d.nombre || '').trim()).filter(Boolean))
+          const yaSinIdNoms = new Set(l.destinatarios.filter((d) => !d.destinatario_id).map((d) => norm(d.nombre || '').trim()).filter(Boolean))
           let anadidos = 0
           let recortados = false
           for (const d of hRem.destinatarios) {
             const nomKey = norm(d.nombre || '').trim()
-            if ((d.destinatario_id && yaIds.has(d.destinatario_id)) || (nomKey && yaNoms.has(nomKey))) continue
+            if (d.destinatario_id ? (yaIds.has(d.destinatario_id) || (nomKey && yaSinIdNoms.has(nomKey))) : (nomKey && yaSinIdNoms.has(nomKey))) continue
             if (l.destinatarios.length >= 200) { recortados = true; break }
             l.destinatarios.push({
               destinatario_id: d.destinatario_id || null,
@@ -2113,7 +2118,7 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
               observaciones: '',
             })
             if (d.destinatario_id) yaIds.add(d.destinatario_id)
-            if (nomKey) yaNoms.add(nomKey)
+            else if (nomKey) yaSinIdNoms.add(nomKey)
             anadidos += 1
           }
           toast(anadidos
