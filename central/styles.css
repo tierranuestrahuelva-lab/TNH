@@ -229,6 +229,12 @@ a.personal-tarjeta{text-decoration:none}
 .reg-chips{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .reg-chip{border:1px solid #d4b8c7;background:#fff;color:var(--vino,#830040);border-radius:999px;padding:4px 10px;font:600 12.5px inherit;cursor:pointer}
 .reg-chip:hover{background:#830040;border-color:#830040;color:#fff}
+.reg-cp-wrap{position:relative}
+.reg-cp-pop{position:absolute;left:0;right:0;top:100%;margin-top:2px;min-width:210px;max-height:220px;overflow-y:auto;background:#fff;border:1.5px solid var(--vino,#830040);border-radius:10px;box-shadow:0 8px 22px rgba(0,0,0,.16);z-index:1200;display:grid}
+.reg-cp-opt{display:flex;gap:8px;align-items:center;text-align:left;padding:7px 10px;border:0;border-bottom:1px solid #f0e6eb;background:#fff;cursor:pointer;font:400 13.5px inherit;color:#222}
+.reg-cp-opt:last-child{border-bottom:0}
+.reg-cp-opt:hover{background:#faf2f6;color:var(--vino,#830040)}
+.reg-cp-opt b{color:var(--vino,#830040);font-variant-numeric:tabular-nums}
 #reg-print-area{display:none}
 @media print{
   @page{size:A4 portrait;margin:14mm}

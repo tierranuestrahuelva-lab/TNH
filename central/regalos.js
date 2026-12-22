@@ -37,6 +37,118 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
   const puedeAnularFirmado = () => ['gerente', 'oficina'].includes(Nube.perfil?.rol)
   const esFirmaValida = (s) => typeof s === 'string' && s.startsWith('data:image/png;base64,') && s.length >= 100
   const limpiarPostgrest = (s) => norm(s).replace(/[,()*%]/g, ' ').replace(/\s+/g, ' ').trim()
+  const HUELVA_DESTACADOS = ['21001', '21002', '21003', '21004', '21005', '21006', '21007', '21100', '21110', '21400', '21410', '21440', '21600', '21700', '21800']
+  let CP_MAP = null
+  let CP_KEYS = null
+  let CP_PROM = null
+
+  async function cargarCPs() {
+    if (CP_MAP) return CP_MAP
+    if (!CP_PROM) {
+      CP_PROM = fetch('./assets/cp-es.json')
+        .then((r) => (r.ok ? r.json() : {}))
+        .then((data) => {
+          CP_MAP = data && typeof data === 'object' ? data : {}
+          CP_KEYS = Object.keys(CP_MAP).sort((a, b) => (b.startsWith('21') - a.startsWith('21')) || a.localeCompare(b))
+          return CP_MAP
+        })
+        .catch(() => {
+          CP_MAP = {}
+          CP_KEYS = []
+          return CP_MAP
+        })
+    }
+    return CP_PROM
+  }
+
+  function pobsDeCP(cp) {
+    if (!CP_MAP) return []
+    const v = CP_MAP[String(cp || '').replace(/\D/g, '')]
+    if (!v) return []
+    return Array.isArray(v) ? v : [v]
+  }
+
+  function buscarCPs(prefijo) {
+    if (!CP_MAP || !CP_KEYS) return []
+    const d = String(prefijo || '').replace(/\D/g, '').slice(0, 5)
+    if (!d) {
+      return HUELVA_DESTACADOS
+        .filter((cp) => CP_MAP[cp])
+        .map((cp) => ({ cp, pobs: pobsDeCP(cp) }))
+    }
+    const out = []
+    for (let i = 0; i < CP_KEYS.length && out.length < 15; i += 1) {
+      const cp = CP_KEYS[i]
+      if (cp.startsWith(d)) out.push({ cp, pobs: pobsDeCP(cp) })
+    }
+    return out
+  }
+
+  function enlazarSelectorCP(cpInput, pobInput, onChange) {
+    if (!cpInput || !pobInput) return
+    const wrap = cpInput.parentElement
+    if (!wrap) return
+    wrap.classList.add('reg-cp-wrap')
+    let pop = wrap.querySelector('.reg-cp-pop')
+    if (!pop) {
+      pop = document.createElement('div')
+      pop.className = 'reg-cp-pop'
+      pop.hidden = true
+      wrap.appendChild(pop)
+    }
+    let tBlur = null
+    const cerrar = () => { pop.hidden = true; pop.innerHTML = '' }
+    const elegir = (cp, pob) => {
+      cpInput.value = cp
+      pobInput.value = pob
+      if (onChange) onChange(cp, pob)
+      cerrar()
+    }
+    const pintarLista = (items) => {
+      if (!items.length) { cerrar(); return }
+      pop.innerHTML = items.map(({ cp, pobs }) => pobs.map((pob) => `
+        <button type="button" class="reg-cp-opt" data-cp="${h(cp)}" data-pob="${h(pob)}">
+          <b>${h(cp)}</b> <span>${h(pob)}</span>
+        </button>`).join('')).join('')
+      pop.hidden = false
+      $$('.reg-cp-opt', pop).forEach((btn) => {
+        btn.onmousedown = (e) => {
+          e.preventDefault()
+          clearTimeout(tBlur)
+          elegir(btn.dataset.cp, btn.dataset.pob)
+        }
+      })
+    }
+    const actualizar = async (autoRellenar) => {
+      await cargarCPs()
+      const dig = cpInput.value.replace(/\D/g, '').slice(0, 5)
+      if (autoRellenar && dig.length === 5) {
+        const pobs = pobsDeCP(dig)
+        if (pobs.length) {
+          pobInput.value = pobs[0]
+          if (onChange) onChange(dig, pobs[0])
+          if (pobs.length === 1 || document.activeElement !== cpInput) { cerrar(); return }
+          pintarLista([{ cp: dig, pobs }])
+          return
+        }
+      }
+      if (document.activeElement !== cpInput) { cerrar(); return }
+      pintarLista(buscarCPs(dig))
+    }
+    cpInput.setAttribute('autocomplete', 'off')
+    cpInput.setAttribute('inputmode', 'numeric')
+    cpInput.setAttribute('maxlength', '5')
+    cpInput.addEventListener('focus', () => { clearTimeout(tBlur); actualizar(false) })
+    cpInput.addEventListener('input', () => { actualizar(true) })
+    cpInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') cerrar()
+      if (e.key === 'Enter' && !pop.hidden) {
+        const first = pop.querySelector('.reg-cp-opt')
+        if (first) { e.preventDefault(); elegir(first.dataset.cp, first.dataset.pob) }
+      }
+    })
+    cpInput.addEventListener('blur', () => { tBlur = setTimeout(cerrar, 160) })
+  }
   const fmtFecha = (iso) => {
     if (!iso) return ''
     const m = String(iso).slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/)
@@ -1830,6 +1942,11 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
       }
     }
 
+    enlazarSelectorCP($('#rf-dest-cp'), $('#rf-dest-pob'), (cp, pob) => {
+      f.destinatario_cp = cp
+      f.destinatario_poblacion = pob
+    })
+
     const artQ = $('#rf-art-q'), artRes = $('#rf-art-res')
     if (artQ && artRes) {
       artQ.oninput = () => {
@@ -1981,6 +2098,7 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
 
     const formD = $('#reg-form-dest')
     if (formD) {
+      enlazarSelectorCP($('#rd-cp'), $('#rd-pob'))
       const canc = $('#rd-cancelar'); if (canc) canc.onclick = () => { ST.editDest = null; pintar() }
       formD.onsubmit = async (e) => {
         e.preventDefault()
@@ -2308,13 +2426,22 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
 
     const bPegar = $('#rl-pegar-add')
     if (bPegar) {
-      bPegar.onclick = () => {
+      bPegar.onclick = async () => {
         leerLoteActual()
         const nuevos = parsearLineasDestinatarios(l.textoPegado)
         if (!nuevos.length) { toast('Pega al menos una línea con el nombre del destinatario'); return }
         if (l.destinatarios.length + nuevos.length > 200) {
           toast('El máximo por lote es de 200 destinatarios')
           return
+        }
+        if (nuevos.some((d) => d.cp && !d.poblacion)) {
+          await cargarCPs()
+          nuevos.forEach((d) => {
+            if (d.cp && !d.poblacion) {
+              const pobs = pobsDeCP(d.cp)
+              if (pobs.length) d.poblacion = pobs[0]
+            }
+          })
         }
         l.destinatarios.push(...nuevos)
         l.textoPegado = ''
@@ -2358,6 +2485,16 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     bindCampo('.rl-d-cp', 'cp')
     bindCampo('.rl-d-pob', 'poblacion')
     bindCampo('.rl-d-con', 'contacto')
+    $$('.rl-d-cp').forEach((cpEl) => {
+      const idx = Number(cpEl.dataset.idx)
+      const pobEl = $(`.rl-d-pob[data-idx="${idx}"]`)
+      if (pobEl) {
+        enlazarSelectorCP(cpEl, pobEl, (cp, pob) => {
+          l.destinatarios[idx].cp = cp
+          l.destinatarios[idx].poblacion = pob
+        })
+      }
+    })
 
     $$('.rl-d-del').forEach((b) => {
       b.onclick = () => {
