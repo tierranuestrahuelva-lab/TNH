@@ -263,3 +263,90 @@ a.personal-tarjeta{text-decoration:none}
   .reg-h-firma-box{border:1px solid #c8b6bf;border-radius:6px;height:68px;padding:5px 8px;font-size:11px;color:#666}
   .reg-h-pie{margin-top:18px;text-align:center;font-size:11px;color:#6f6268}
 }
+/* Facturas adaptadas */
+.fac-wrap{max-width:980px;margin:0 auto}
+.fac-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px}
+.fac-tab{border:1.5px solid var(--borde);background:#fff;color:var(--tinta,#22161c);border-radius:10px;padding:8px 14px;font:600 14px inherit;cursor:pointer}
+.fac-tab.on{background:#830040;border-color:#830040;color:#fff}
+.fac-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.fac-bar input[type=search],.fac-bar input:not([type]),.fac-bar select{flex:1;min-width:180px;padding:10px 12px;border:1.5px solid var(--borde);border-radius:10px;font:inherit}
+.fac-lista{display:grid;gap:10px;margin-top:10px}
+.fac-item{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;cursor:pointer}
+.fac-item-m{flex:1;min-width:220px;display:grid;gap:4px}
+.fac-item-r{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.fac-imp{font-size:19px;font-weight:700;color:#830040;font-variant-numeric:tabular-nums}
+.fac-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
+.fac-chip{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:#f3ecef;color:#5a444f}
+.fac-chip.iva{background:#fbf0f5;color:#830040;border:1px solid #e6c6d5;font-weight:600}
+.fac-sec-h{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.fac-acc-inline{display:flex;gap:6px;flex-wrap:wrap}
+.fac-grid-cab{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:10px}
+.fac-grid-cli{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.fac-wrap label{display:grid;gap:4px;font-size:13px;font-weight:600;color:#4a3942}
+.fac-wrap label input,.fac-wrap label select{padding:8px 10px;border:1.5px solid var(--borde);border-radius:9px;font:400 14px inherit;background:#fff;width:100%;box-sizing:border-box}
+.fac-cuadre{padding:10px 14px;border-radius:12px;margin-bottom:12px;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.fac-cuadre.ok{background:#e7f6ec;color:#176135;border:1px solid #b8e2c7}
+.fac-cuadre.warn{background:#fff5e6;color:#8a4b00;border:1px solid #f0c98a}
+.fac-lineas{display:grid;gap:10px}
+.fac-lin{display:grid;grid-template-columns:minmax(220px,1fr) 74px 96px 96px 84px auto;gap:8px;align-items:end;padding:10px;border:1px solid var(--borde);border-radius:12px;background:#fcf9fb}
+.fac-lin-con{display:grid;gap:6px}
+.fac-lin-con input{padding:8px 10px;border:1.5px solid var(--borde);border-radius:9px;font:600 14px inherit;background:#fff;width:100%;box-sizing:border-box}
+.fac-lin-pick{display:flex;gap:6px;flex-wrap:wrap}
+.fac-lin-pick select{flex:1;min-width:150px;padding:6px 8px;border:1px solid var(--borde);border-radius:8px;font:400 13px inherit;background:#fff}
+.fac-lin-acc{display:flex;gap:4px;padding-bottom:2px}
+.fac-acciones{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.fac-cli-busq{background:#faf5f8;border:1px solid #e6d5de;border-radius:10px;padding:10px;margin-bottom:10px}
+.fac-cli-res{display:grid;gap:4px;margin-top:8px;max-height:200px;overflow:auto}
+.fac-cli-opt{display:flex;justify-content:space-between;gap:8px;text-align:left;padding:7px 10px;border:1px solid var(--borde);border-radius:8px;background:#fff;cursor:pointer;font:inherit;font-size:13px}
+.fac-cli-opt:hover{border-color:#830040}
+.fac-orig{background:#faf8f9;border:1px solid var(--borde);border-radius:10px;padding:10px;margin-bottom:10px;overflow:auto}
+.fac-orig table{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+.fac-orig th,.fac-orig td{text-align:left;padding:4px 6px;border-bottom:1px solid #ebe2e6}
+.fac-con-lista{display:grid;gap:6px}
+.fac-con-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--borde);border-radius:10px;background:#fff}
+/* Hoja A4 imprimible (identidad Tierra Nuestra: fondo blanco, granate #830040, lila #B771A0, Fira Sans) */
+.fac-hoja{background:#fff;color:#111;border:1px solid #dfd3d9;border-radius:10px;padding:36px 40px;box-shadow:0 6px 24px rgba(34,12,24,.07);font-family:'Fira Sans',system-ui,sans-serif;line-height:1.45;margin-bottom:28px}
+.fac-cab{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;padding-bottom:18px;border-bottom:2px solid #830040}
+.fac-logo{height:58px;width:auto;display:block;margin-bottom:10px}
+.fac-emp-datos{font-size:12.5px;color:#333;line-height:1.5}
+.fac-emp-datos strong{display:block;font-size:14px;color:#111;margin-bottom:2px}
+.fac-meta{text-align:right;min-width:210px}
+.fac-doc-tit{font-size:26px;font-weight:300;letter-spacing:.14em;color:#830040;margin-bottom:8px}
+.fac-meta-t{margin-left:auto;border-collapse:collapse;font-size:13px}
+.fac-meta-t th{text-align:left;padding:3px 12px 3px 0;color:#666;font-weight:400}
+.fac-meta-t td{text-align:right;padding:3px 0;color:#111}
+.fac-cli-box{margin:20px 0 22px;padding:14px 16px;border:1px solid #e5d8df;border-left:4px solid #B771A0;border-radius:6px;background:#fff}
+.fac-cli-lbl{font-size:10.5px;font-weight:600;letter-spacing:.12em;color:#830040;margin-bottom:4px}
+.fac-cli-nom{font-size:16px;font-weight:600;color:#111}
+.fac-cli-det{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:#333;margin-top:4px}
+.fac-tabla{width:100%;border-collapse:collapse;margin:8px 0 22px;font-size:13.5px}
+.fac-tabla th{background:#830040;color:#fff;font-weight:600;padding:9px 10px;text-align:left;font-size:12px;letter-spacing:.04em;text-transform:uppercase}
+.fac-tabla td{padding:10px;border-bottom:1px solid #ece3e8;vertical-align:top}
+.fac-tabla .t-num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.fac-resumen{display:grid;grid-template-columns:1fr minmax(260px,330px);gap:24px;align-items:start;margin-top:12px}
+.fac-pago{font-size:12.5px;color:#333;display:grid;gap:10px}
+.fac-iva-t{width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:10px}
+.fac-iva-t th{background:#f7eff3;color:#830040;padding:6px 8px;text-align:right;font-weight:600;border-bottom:1px solid #e2cdd8}
+.fac-iva-t td{padding:6px 8px;text-align:right;border-bottom:1px solid #f0e6eb;font-variant-numeric:tabular-nums}
+.fac-grand{display:flex;justify-content:space-between;align-items:center;background:#830040;color:#fff;padding:11px 14px;border-radius:6px;font-size:16px}
+.fac-grand strong{font-size:20px;font-variant-numeric:tabular-nums}
+.fac-pie{margin-top:34px;padding-top:12px;border-top:1px solid #e2d5dc;font-size:11px;color:#555;text-align:center;line-height:1.55}
+.fac-legal{margin-top:4px;color:#666}
+@media(max-width:780px){
+  .fac-lin{grid-template-columns:1fr 1fr}
+  .fac-lin-con{grid-column:1 / -1}
+  .fac-resumen{grid-template-columns:1fr}
+  .fac-hoja{padding:20px 16px}
+  .fac-cab{flex-direction:column}
+  .fac-meta{text-align:left}
+  .fac-meta-t{margin-left:0}
+}
+@media print{
+  @page{size:A4;margin:12mm}
+  body{background:#fff!important}
+  .top,.dock,.ia,.toast,.fac-no-print{display:none!important}
+  main#main{padding:0!important;margin:0!important;max-width:none!important}
+  .fac-wrap{max-width:none!important;margin:0!important}
+  .fac-hoja{border:0!important;box-shadow:none!important;border-radius:0!important;padding:0!important;margin:0!important;page-break-inside:avoid}
+  .fac-tabla th,.fac-grand,.fac-iva-t th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
