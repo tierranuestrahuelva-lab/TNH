@@ -1120,6 +1120,8 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
       ultimoP = p
       ctx.beginPath()
       ctx.moveTo(p.x, p.y)
+      ctx.lineTo(p.x + 0.1, p.y + 0.1)
+      ctx.stroke()
     }
     canvas.onpointermove = (e) => {
       if (!dibujando) return
