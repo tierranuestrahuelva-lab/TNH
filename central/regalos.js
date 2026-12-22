@@ -126,7 +126,7 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     if (cli.nombre && ((cli.cod && cli.cod !== '43000000') || !destino.remitente_nombre)) {
       destino.remitente_cod = cli.cod && cli.cod !== '43000000' ? cli.cod : (destino.remitente_cod || '')
       destino.remitente_nombre = cli.nombre
-      if (cli.telefono) destino.remitente_telefono = cli.telefono
+      destino.remitente_telefono = cli.telefono || ''
     }
     destino.lineas = doc.lineas.map((x) => {
       const u = Math.max(1, Math.round(Number(x.unidades) || 1))
@@ -152,6 +152,7 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
         prev.veces += 1
       } else {
         const ficha = a.destinatario_id ? ST.destinatarios.find((d) => d.id === a.destinatario_id) : null
+        if (a.destinatario_id && !ficha) continue
         porDest.set(key, {
           destinatario_id: ficha?.id || a.destinatario_id || null,
           tipo: ficha?.tipo || a.destinatario_tipo || 'particular',
@@ -183,7 +184,7 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     if (!destId && n.length < 2) return null
     const ficha = destId ? ST.destinatarios.find((d) => d.id === destId) : null
     const albs = ST.albaranes.filter((a) => a.estado !== 'anulado' && (
-      (destId && a.destinatario_id === destId) || (n && norm(a.destinatario_nombre) === n)
+      destId ? a.destinatario_id === destId : (n && norm(a.destinatario_nombre) === n)
     ))
     const rc = (remCod || '').trim()
     const rn = norm(remNombre || '').trim()
@@ -213,15 +214,17 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     f.actualizar_ficha_dest = false
     const hist = historialDestinatario(destId, f.destinatario_nombre, f.remitente_cod, f.remitente_nombre)
     let auto = []
-    if (hist) {
-      if (!(f.observaciones || '').trim() && hist.obsSugerida) {
-        f.observaciones = hist.obsSugerida
-        auto.push('observaciones')
-      }
-      if (!(f.dedicatoria || '').trim() && hist.mismoRem?.dedicatoria) {
-        f.dedicatoria = hist.mismoRem.dedicatoria
-        auto.push('dedicatoria')
-      }
+    const obsVaciaOAuto = !(f.observaciones || '').trim() || (f._autoObs && f.observaciones === f._autoObs)
+    const dedicVaciaOAuto = !(f.dedicatoria || '').trim() || (f._autoDedic && f.dedicatoria === f._autoDedic)
+    if (obsVaciaOAuto) {
+      f.observaciones = hist?.obsSugerida || ''
+      f._autoObs = f.observaciones
+      if (f.observaciones) auto.push('observaciones')
+    }
+    if (dedicVaciaOAuto) {
+      f.dedicatoria = hist?.mismoRem?.dedicatoria || ''
+      f._autoDedic = f.dedicatoria
+      if (f.dedicatoria) auto.push('dedicatoria')
     }
     if (auto.length) toast(`Autorrellenado (${auto.join(' y ')}) desde su historial`)
   }
@@ -1814,6 +1817,10 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
         f.destinatario_direccion = ''
         f.destinatario_cp = ''
         f.destinatario_poblacion = ''
+        if (f._autoObs && f.observaciones === f._autoObs) f.observaciones = ''
+        if (f._autoDedic && f.dedicatoria === f._autoDedic) f.dedicatoria = ''
+        f._autoObs = ''
+        f._autoDedic = ''
         pintar()
       }
     }
@@ -2086,11 +2093,14 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
       if (bCargarDests) {
         bCargarDests.onclick = () => {
           leerLoteActual()
-          const ya = new Set(l.destinatarios.map((d) => d.destinatario_id || ('n:' + norm(d.nombre))))
+          const yaIds = new Set(l.destinatarios.map((d) => d.destinatario_id).filter(Boolean))
+          const yaNoms = new Set(l.destinatarios.map((d) => norm(d.nombre || '').trim()).filter(Boolean))
           let anadidos = 0
+          let recortados = false
           for (const d of hRem.destinatarios) {
-            const k = d.destinatario_id || ('n:' + norm(d.nombre))
-            if (ya.has(k)) continue
+            const nomKey = norm(d.nombre || '').trim()
+            if ((d.destinatario_id && yaIds.has(d.destinatario_id)) || (nomKey && yaNoms.has(nomKey))) continue
+            if (l.destinatarios.length >= 200) { recortados = true; break }
             l.destinatarios.push({
               destinatario_id: d.destinatario_id || null,
               tipo: d.tipo || 'particular',
@@ -2100,12 +2110,15 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
               direccion: d.direccion || '',
               cp: d.cp || '',
               poblacion: d.poblacion || '',
-              observaciones: d.observaciones || '',
+              observaciones: '',
             })
-            ya.add(k)
+            if (d.destinatario_id) yaIds.add(d.destinatario_id)
+            if (nomKey) yaNoms.add(nomKey)
             anadidos += 1
           }
-          toast(anadidos ? `Añadidos ${anadidos} destinatarios habituales al lote` : 'Esos destinatarios ya estaban en la lista')
+          toast(anadidos
+            ? `Añadidos ${anadidos} destinatarios habituales al lote${recortados ? ' (límite de 200 por lote)' : ''}`
+            : (recortados ? 'El lote ya alcanzó el máximo de 200 destinatarios' : 'Esos destinatarios ya estaban en la lista'))
           pintar()
         }
       }
