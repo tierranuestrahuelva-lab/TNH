@@ -50,9 +50,10 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
       cliente_nif: '',
       cliente_direccion: '',
       cliente_poblacion: '',
+      cliente_conceptos: {},
       forma_pago: 'Transferencia bancaria',
       notas: '',
-      lineas: [{ concepto: 'Regalos de empresa', cantidad: 1, precio_unit: 0, iva: 21 }],
+      lineas: [{ concepto: 'Regalos de empresa en caja con logotipo o anagrama de la empresa, reparto a domicilio', cantidad: 1, precio_unit: 0, iva: 21 }],
       sageOrig: null,
     }
   }
@@ -62,13 +63,15 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
     return r === 'gerente' || r === 'oficina' || r === 'dependienta'
   }
 
-  function conceptoSugerido(iva) {
+  function conceptoSugerido(iva, cliCon) {
     const v = Number(iva)
+    const cc = cliCon || fac?.cliente_conceptos || {}
+    if (cc && typeof cc === 'object' && cc[String(v)]) return cc[String(v)]
     const exacto = conceptos.find((c) => Number(c.iva_sugerido) === v)
     if (exacto) return exacto.texto
-    if (v === 10) return 'Lote alimentación'
+    if (v === 10) return 'Almuerzo'
     if (v === 4) return 'Productos de alimentación básicos'
-    return 'Regalos de empresa'
+    return 'Regalos de empresa en caja con logotipo o anagrama de la empresa, reparto a domicilio'
   }
 
   function calcular(lineas) {
@@ -136,9 +139,10 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
 
   function lineasAgrupadasDesdeSage(det) {
     const t = det.totales_iva || []
-    if (!t.length) return [{ concepto: conceptoSugerido(21), cantidad: 1, precio_unit: 0, iva: 21 }]
+    const cc = det.cliente?.conceptos || fac?.cliente_conceptos || {}
+    if (!t.length) return [{ concepto: conceptoSugerido(21, cc), cantidad: 1, precio_unit: 0, iva: 21 }]
     return t.map((g) => ({
-      concepto: conceptoSugerido(g.iva),
+      concepto: conceptoSugerido(g.iva, cc),
       cantidad: 1,
       precio_unit: red(g.base),
       iva: Number(g.iva),
@@ -175,6 +179,7 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
         cliente_nif: det.cliente?.nif || '',
         cliente_direccion: det.cliente?.direccion || '',
         cliente_poblacion: det.cliente?.poblacion || '',
+        cliente_conceptos: det.cliente?.conceptos || {},
         forma_pago: 'Transferencia bancaria',
         notas: '',
         lineas: lineasAgrupadasDesdeSage(det),
@@ -200,6 +205,7 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
       cliente_nif: item.cliente_nif || '',
       cliente_direccion: item.cliente_direccion || '',
       cliente_poblacion: item.cliente_poblacion || '',
+      cliente_conceptos: {},
       forma_pago: item.forma_pago || 'Transferencia bancaria',
       notas: item.notas || '',
       lineas: Array.isArray(item.lineas) && item.lineas.length
@@ -252,13 +258,25 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
         const res = await api('tn_facturas_adaptadas?select=id', 'POST', [payload])
         if (res?.[0]?.id) fac.id = res[0].id
       }
-      // Recordar dirección del cliente para futuras facturas
-      if (fac.cliente_cod && (fac.cliente_direccion.trim() || fac.cliente_poblacion.trim())) {
+      // Recordar dirección y conceptos habituales de este cliente para futuras facturas
+      const claveCli = fac.cliente_cod || (fac.cliente_nif.trim() ? 'NIF:' + fac.cliente_nif.trim().toUpperCase() : '')
+      if (claveCli) {
+        const cc = { ...(fac.cliente_conceptos || {}) }
+        const hab = Array.isArray(cc.habituales) ? [...cc.habituales] : []
+        for (const l of calc.lineas) {
+          const txt = (l.concepto || '').trim()
+          if (!txt) continue
+          cc[String(Number(l.iva))] = txt
+          if (!hab.includes(txt)) hab.unshift(txt)
+        }
+        cc.habituales = hab.slice(0, 10)
+        fac.cliente_conceptos = cc
         try {
           await api('tn_facturas_clientes?on_conflict=cod', 'POST', [{
-            cod: fac.cliente_cod,
+            cod: claveCli,
             direccion: fac.cliente_direccion.trim(),
             poblacion: fac.cliente_poblacion.trim(),
+            conceptos: cc,
             actualizado: new Date().toISOString(),
           }])
         } catch (e) { /* opcional */ }
@@ -489,6 +507,22 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
             <button type="button" class="btn sm" id="fac-add-lin">+ Añadir línea</button>
           </div>
 
+          ${(() => {
+            const cc = fac.cliente_conceptos || {}
+            const lista = []
+            const vistos = new Set()
+            for (const k of ['21', '10', '4', '0']) {
+              if (cc[k] && !vistos.has(cc[k])) { vistos.add(cc[k]); lista.push({ texto: cc[k], iva: Number(k) }) }
+            }
+            for (const t of (Array.isArray(cc.habituales) ? cc.habituales : [])) {
+              if (t && !vistos.has(t)) { vistos.add(t); lista.push({ texto: t, iva: null }) }
+            }
+            if (!lista.length) return ''
+            return `<div class="fac-cli-hab"><span class="mut">Habituales de este cliente (clic para aplicar):</span><div class="fac-chips">${lista.map((x, idx) =>
+              `<button type="button" class="fac-chip-btn" data-chab="${idx}">${h(x.texto)}${x.iva != null ? ' · ' + x.iva + ' %' : ''}</button>`
+            ).join('')}</div></div>`
+          })()}
+
           <div class="fac-lineas">
             ${fac.lineas.map((l, i) => {
               const lc = calc.lineas[i]
@@ -496,13 +530,14 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
               return `
                 <div class="fac-lin" data-li="${i}">
                   <div class="fac-lin-con">
-                    <input class="fl-con" data-li="${i}" value="${h(l.concepto)}" placeholder="Concepto que saldrá en la factura…" />
+                    <input class="fl-con" data-li="${i}" value="${h(l.concepto)}" placeholder="Escriba cualquier concepto o elija uno guardado…" />
                     <div class="fac-lin-pick">
                       <select class="fl-pick" data-li="${i}" title="Elegir concepto guardado">
                         <option value="">Elegir concepto guardado…</option>
                         ${conceptos.map((c) => `<option value="${h(c.texto)}">${h(c.texto)} (${cantFmt(c.iva_sugerido)} %)</option>`).join('')}
                       </select>
                       <button type="button" class="btn sm sec fl-plus" data-li="${i}" title="Añadir otro concepto a esta misma línea">+ Añadir texto</button>
+                      <button type="button" class="btn sm sec fl-save" data-li="${i}" title="Guardar lo escrito en la lista de conceptos">★ Guardar</button>
                     </div>
                   </div>
                   <label class="fac-lin-n">Cant.<input type="number" step="any" class="fl-cant" data-li="${i}" value="${l.cantidad}" /></label>
@@ -706,7 +741,23 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
           fac.cliente_nif = c.nif
           fac.cliente_direccion = c.direccion || ''
           fac.cliente_poblacion = c.poblacion || ''
+          fac.cliente_conceptos = c.conceptos || {}
           buscarCliAbierto = false
+          pintar()
+        }
+      })
+
+      document.querySelectorAll('[data-chab]').forEach((b) => {
+        b.onclick = () => {
+          const cc = fac.cliente_conceptos || {}
+          const lista = []
+          const vistos = new Set()
+          for (const k of ['21', '10', '4', '0']) if (cc[k] && !vistos.has(cc[k])) { vistos.add(cc[k]); lista.push({ texto: cc[k], iva: Number(k) }) }
+          for (const t of (Array.isArray(cc.habituales) ? cc.habituales : [])) if (t && !vistos.has(t)) { vistos.add(t); lista.push({ texto: t, iva: null }) }
+          const elegido = lista[+b.dataset.chab]
+          if (!elegido || !fac.lineas.length) return
+          const idx = elegido.iva != null ? fac.lineas.findIndex((l) => Number(l.iva) === elegido.iva) : 0
+          fac.lineas[idx >= 0 ? idx : 0].concepto = elegido.texto
           pintar()
         }
       })
@@ -736,6 +787,23 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
           const cur = (fac.lineas[i].concepto || '').trim()
           fac.lineas[i].concepto = cur ? cur + ' · ' + txt : txt
           pintar()
+        }
+      })
+      document.querySelectorAll('.fl-save').forEach((el) => {
+        el.onclick = async () => {
+          const i = +el.dataset.li
+          const texto = (fac.lineas[i]?.concepto || '').trim()
+          const iva_sugerido = Number(fac.lineas[i]?.iva ?? 21)
+          if (!texto) return toast('Escriba primero el concepto que quiere guardar.')
+          if (conceptos.some((c) => c.texto.toLowerCase() === texto.toLowerCase())) {
+            return toast('Ese concepto ya está en la lista guardada.')
+          }
+          try {
+            await api('tn_facturas_conceptos', 'POST', [{ texto, iva_sugerido, orden: (conceptos.length + 1) * 10 }])
+            await cargarBase()
+            toast('Concepto guardado en la lista para próximas facturas.')
+            pintar()
+          } catch (e) { toast('No se pudo guardar: ' + e.message, 4500) }
         }
       })
       document.querySelectorAll('.fl-cant').forEach((el) => {

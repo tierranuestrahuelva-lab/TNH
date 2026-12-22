@@ -291,6 +291,9 @@ a.personal-tarjeta{text-decoration:none}
 .fac-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
 .fac-chip{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:#f3ecef;color:#5a444f}
 .fac-chip.iva{background:#fbf0f5;color:#830040;border:1px solid #e6c6d5;font-weight:600}
+.fac-cli-hab{background:#faf5f8;border:1px solid #e8d6df;border-radius:10px;padding:8px 10px;margin-bottom:10px;display:grid;gap:6px}
+.fac-chip-btn{border:1px solid #d9b5c7;background:#fff;color:#830040;border-radius:999px;padding:4px 10px;font:600 12.5px inherit;cursor:pointer;text-align:left}
+.fac-chip-btn:hover{background:#830040;color:#fff;border-color:#830040}
 .fac-sec-h{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .fac-acc-inline{display:flex;gap:6px;flex-wrap:wrap}
 .fac-grid-cab{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:10px}
