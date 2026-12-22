@@ -102,6 +102,140 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     return (await Nube.api(path)) || []
   }
 
+  async function buscarDocsSage(clienteCod, q, tipo = 'todos') {
+    return (await Nube.api('rpc/tn_buscar_docs_regalo', 'POST', {
+      p_cliente: (clienteCod || '').trim(),
+      p_q: (q || '').trim(),
+      p_tipo: tipo || 'todos',
+      p_limite: 25,
+    })) || []
+  }
+
+  async function cargarLineasDocSage(tipo, clave) {
+    return await Nube.api('rpc/tn_doc_regalo_lineas', 'POST', { p_tipo: tipo, p_clave: clave })
+  }
+
+  function aplicarDocSage(destino, doc) {
+    if (!doc || !Array.isArray(doc.lineas) || !doc.lineas.length) {
+      toast('Ese documento no tiene artículos con unidades positivas')
+      return false
+    }
+    const pref = doc.tipo === 'factura' ? 'FAC ' : 'ALB '
+    destino.ref_venta = pref + (doc.numero || '')
+    const cli = doc.cliente || {}
+    if (cli.nombre && ((cli.cod && cli.cod !== '43000000') || !destino.remitente_nombre)) {
+      destino.remitente_cod = cli.cod && cli.cod !== '43000000' ? cli.cod : (destino.remitente_cod || '')
+      destino.remitente_nombre = cli.nombre
+      if (cli.telefono) destino.remitente_telefono = cli.telefono
+    }
+    destino.lineas = doc.lineas.map((x) => {
+      const u = Math.max(1, Math.round(Number(x.unidades) || 1))
+      return { cod: x.cod || '', nombre: x.nombre || '', cantidad: u, doc_unidades: u, nota: '' }
+    })
+    return true
+  }
+
+  function historialRemitente(cod, nombre) {
+    const c = (cod || '').trim()
+    const n = norm(nombre || '').trim()
+    if (!c && n.length < 2) return null
+    const albs = ST.albaranes.filter((a) => a.estado !== 'anulado' && (
+      (c && a.remitente_cod === c) || (n && norm(a.remitente_nombre) === n)
+    ))
+    if (!albs.length) return null
+    const porDest = new Map()
+    for (const a of albs) {
+      const key = a.destinatario_id || ('n:' + norm(a.destinatario_nombre))
+      if (!key || key === 'n:') continue
+      const prev = porDest.get(key)
+      if (prev) {
+        prev.veces += 1
+      } else {
+        const ficha = a.destinatario_id ? ST.destinatarios.find((d) => d.id === a.destinatario_id) : null
+        porDest.set(key, {
+          destinatario_id: ficha?.id || a.destinatario_id || null,
+          tipo: ficha?.tipo || a.destinatario_tipo || 'particular',
+          nombre: ficha?.nombre || a.destinatario_nombre || '',
+          contacto: ficha?.contacto || a.destinatario_contacto || '',
+          telefono: ficha?.telefono || a.destinatario_telefono || '',
+          direccion: ficha?.direccion || a.destinatario_direccion || '',
+          cp: ficha?.cp || a.destinatario_cp || '',
+          poblacion: ficha?.poblacion || a.destinatario_poblacion || '',
+          notas: ficha?.notas || '',
+          observaciones: a.observaciones || ficha?.notas || '',
+          veces: 1,
+          ultimaFecha: a.fecha,
+          ultimoAlb: a,
+        })
+      }
+    }
+    return {
+      total: albs.length,
+      ultimo: albs[0],
+      ultimaDedicatoria: (albs.find((a) => (a.dedicatoria || '').trim()) || {}).dedicatoria || '',
+      ultimaObs: (albs.find((a) => (a.observaciones || '').trim()) || {}).observaciones || '',
+      destinatarios: [...porDest.values()],
+    }
+  }
+
+  function historialDestinatario(destId, nombre, remCod, remNombre) {
+    const n = norm(nombre || '').trim()
+    if (!destId && n.length < 2) return null
+    const ficha = destId ? ST.destinatarios.find((d) => d.id === destId) : null
+    const albs = ST.albaranes.filter((a) => a.estado !== 'anulado' && (
+      (destId && a.destinatario_id === destId) || (n && norm(a.destinatario_nombre) === n)
+    ))
+    const rc = (remCod || '').trim()
+    const rn = norm(remNombre || '').trim()
+    const mismoRem = (rc || rn) ? albs.find((a) => (rc && a.remitente_cod === rc) || (rn && norm(a.remitente_nombre) === rn)) : null
+    const ultimo = mismoRem || albs[0] || null
+    if (!ultimo && !(ficha?.notas || '').trim()) return null
+    return {
+      ficha,
+      ultimo,
+      mismoRem,
+      total: albs.length,
+      obsSugerida: (ultimo?.observaciones || '').trim() || (ficha?.notas || '').trim(),
+      dedicSugerida: (mismoRem?.dedicatoria || ultimo?.dedicatoria || '').trim(),
+    }
+  }
+
+  function seleccionarDestinatarioEnForm(f, d) {
+    const destId = d.id || d.destinatario_id || null
+    f.destinatario_id = destId
+    f.destinatario_tipo = d.tipo || 'particular'
+    f.destinatario_nombre = d.nombre || ''
+    f.destinatario_contacto = d.contacto || ''
+    f.destinatario_telefono = d.telefono || ''
+    f.destinatario_direccion = d.direccion || ''
+    f.destinatario_cp = d.cp || ''
+    f.destinatario_poblacion = d.poblacion || ''
+    f.actualizar_ficha_dest = false
+    const hist = historialDestinatario(destId, f.destinatario_nombre, f.remitente_cod, f.remitente_nombre)
+    let auto = []
+    if (hist) {
+      if (!(f.observaciones || '').trim() && hist.obsSugerida) {
+        f.observaciones = hist.obsSugerida
+        auto.push('observaciones')
+      }
+      if (!(f.dedicatoria || '').trim() && hist.mismoRem?.dedicatoria) {
+        f.dedicatoria = hist.mismoRem.dedicatoria
+        auto.push('dedicatoria')
+      }
+    }
+    if (auto.length) toast(`Autorrellenado (${auto.join(' y ')}) desde su historial`)
+  }
+
+  function renderListaDocsSage(docs) {
+    if (!docs.length) return '<div class="mut" style="padding:6px">No se encontraron albaranes ni facturas de Sage 50 con ese filtro.</div>'
+    return docs.map((d) => `
+      <button type="button" class="vis-cli reg-doc-opt" data-tipo="${h(d.tipo)}" data-clave="${h(d.clave)}">
+        <span class="tag ${d.tipo === 'factura' ? 'hoy' : ''}">${d.tipo === 'factura' ? 'Factura' : 'Albarán'}</span>
+        <b>${h(d.numero)}</b>
+        <span class="mut">· ${h(fmtFecha(d.fecha))} · ${h(d.cliente_nombre)} · ${h(d.lineas)} lín. (${h(d.unidades)} uds.)${d.factura_asociada ? ` · Fac. ${h(d.factura_asociada)}` : ''}</span>
+      </button>`).join('')
+  }
+
   const nuevoLote = () => ({
     fecha: hoy(),
     remitente_cod: '',
@@ -500,8 +634,22 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
 
   function renderFormAlbaran() {
     const f = ST.form || (ST.form = nuevoBorrador())
+    const hRem = historialRemitente(f.remitente_cod, f.remitente_nombre)
+    const hDest = historialDestinatario(f.destinatario_id, f.destinatario_nombre, f.remitente_cod, f.remitente_nombre)
     return `
       <form id="reg-form-alb" class="reg-form">
+        <div class="card reg-doc-card">
+          <div class="reg-paso-cab">
+            <h3>Cargar artículos desde albarán o factura de Sage 50</h3>
+            <span class="tag">Rellena remitente y artículos al instante</span>
+          </div>
+          <div class="reg-inline">
+            <input id="rf-doc-q" type="search" autocomplete="off" placeholder="Escribe nº de albarán, factura o cliente de Sage 50..." />
+            <button type="button" class="btn sm sec" id="rf-doc-ver">${f.remitente_cod ? 'Ver últimos de este cliente' : 'Ver recientes'}</button>
+          </div>
+          <div id="rf-doc-res" class="reg-sug"></div>
+        </div>
+
         <div class="card">
           <div class="reg-paso-cab">
             <h3>1. Quién envía el regalo (Remitente)</h3>
@@ -525,10 +673,22 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
           </div>
           <div class="reg-grid-2" style="margin-top:8px">
             <div class="mut" id="rf-rem-badge">${f.remitente_cod ? `Cliente vinculado de Sage 50: <b>${h(f.remitente_cod)}</b> <button type="button" class="btn sm sec" id="rf-rem-clear">Quitar vínculo</button>` : 'Particular o empresa sin ficha en Sage (o búscalo arriba).'}</div>
-            <label>Ref. ticket / factura Sage (opcional)
-              <input id="rf-ref" type="text" value="${h(f.ref_venta)}" placeholder="Ej. SF-2026/1234" />
+            <label>Ref. albarán / factura Sage (opcional)
+              <input id="rf-ref" type="text" value="${h(f.ref_venta)}" placeholder="Ej. FAC 2609308 o ALB 01-26011723" />
             </label>
           </div>
+          ${hRem ? `
+            <div class="reg-hist-box">
+              <div class="reg-hist-top">
+                <span><b>Historial de este remitente:</b> ${hRem.total} regalo${hRem.total === 1 ? '' : 's'} anteriores</span>
+                ${(hRem.ultimaDedicatoria || hRem.ultimaObs) ? '<button type="button" class="btn sm sec" id="rf-rem-usar-texto">Usar su última dedicatoria / obs.</button>' : ''}
+              </div>
+              ${hRem.destinatarios.length ? `
+                <div class="reg-chips">
+                  <span class="mut">Destinatarios habituales:</span>
+                  ${hRem.destinatarios.slice(0, 10).map((d, i) => `<button type="button" class="reg-chip" data-rem-dest-i="${i}">${h(d.nombre)}${d.poblacion ? ` · ${h(d.poblacion)}` : ''}${d.veces > 1 ? ` (${d.veces})` : ''}</button>`).join('')}
+                </div>` : ''}
+            </div>` : ''}
         </div>
 
         <div class="card">
@@ -576,12 +736,25 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
           </div>
           ${f.destinatario_id ? `
             <label class="reg-check"><input type="checkbox" id="rf-dest-upd" ${f.actualizar_ficha_dest ? 'checked' : ''} /> Actualizar también estos datos en la ficha guardada del destinatario</label>` : ''}
+          ${hDest?.ultimo ? `
+            <div class="reg-hist-box">
+              <div class="reg-hist-top">
+                <span><b>Último regalo a este destinatario (${h(fmtFecha(hDest.ultimo.fecha))}):</b> ${h((Array.isArray(hDest.ultimo.lineas) ? hDest.ultimo.lineas : []).map((l) => `${l.cantidad}× ${l.nombre}`).join(', ') || 'Sin artículos')}</span>
+                <div class="acc" style="margin-top:0">
+                  ${(Array.isArray(hDest.ultimo.lineas) && hDest.ultimo.lineas.length) ? '<button type="button" class="btn sm sec" id="rf-dest-repetir-art">Cargar esos artículos</button>' : ''}
+                  ${(hDest.obsSugerida || hDest.dedicSugerida) ? '<button type="button" class="btn sm sec" id="rf-dest-usar-texto">Usar última dedicatoria / obs.</button>' : ''}
+                </div>
+              </div>
+            </div>` : ''}
         </div>
 
         <div class="card">
           <div class="reg-paso-cab">
             <h3>3. Artículos del regalo</h3>
-            <span class="mut">No rebaja stock en Sage 50 · Sin precios en el albarán</span>
+            <div class="acc" style="margin-top:0">
+              <span class="mut">No rebaja stock en Sage 50 · Sin precios</span>
+              ${f.lineas.some((l) => Number(l.cantidad) > 1) ? '<button type="button" class="btn sm sec" id="rf-lineas-a-uno">Poner 1 ud. a todo</button>' : ''}
+            </div>
           </div>
           <div class="reg-campo">
             <label for="rf-art-q">Buscar vino o estuche en Sage 50</label>
@@ -616,13 +789,13 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
   }
 
   function renderLineasForm(lineas) {
-    if (!lineas.length) return '<p class="mut" style="margin:8px 0 0">Aún no has añadido artículos. Búscalos arriba en Sage 50 o pulsa «+ Línea libre».</p>'
+    if (!lineas.length) return '<p class="mut" style="margin:8px 0 0">Aún no has añadido artículos. Cárgales un albarán o factura de Sage 50 arriba, búscalos en el catálogo o pulsa «+ Línea libre».</p>'
     return `
       <div class="tabla">
         <table>
           <thead>
             <tr>
-              <th style="width:105px">Uds.</th>
+              <th style="width:115px">Uds.</th>
               <th>Artículo</th>
               <th>Detalle opcional</th>
               <th style="width:44px"></th>
@@ -631,7 +804,10 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
           <tbody>
             ${lineas.map((l, i) => `
               <tr>
-                <td><input type="number" min="1" step="1" class="rf-l-cant" data-i="${i}" value="${h(l.cantidad)}" style="width:76px" /></td>
+                <td>
+                  <input type="number" min="1" step="1" class="rf-l-cant" data-i="${i}" value="${h(l.cantidad)}" style="width:76px" />
+                  ${l.doc_unidades ? `<div class="mut">doc: ${h(l.doc_unidades)} uds.</div>` : ''}
+                </td>
                 <td>
                   <input type="text" class="rf-l-nom" data-i="${i}" value="${h(l.nombre)}" style="width:100%" />
                   ${l.cod ? `<div class="mut">Cód. Sage: ${h(l.cod)}</div>` : '<div class="mut">Línea libre</div>'}
@@ -903,8 +1079,21 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     if (!ST.lote) ST.lote = nuevoLote()
     const l = ST.lote
     const nDest = l.destinatarios.length
+    const hRem = historialRemitente(l.remitente_cod, l.remitente_nombre)
     return `
       <form id="reg-form-lote" class="reg-form">
+        <div class="card reg-doc-card">
+          <div class="reg-paso-cab">
+            <h3>Cargar artículos desde albarán o factura de Sage 50</h3>
+            <span class="tag">Rellena remitente y artículos al instante</span>
+          </div>
+          <div class="reg-inline">
+            <input id="rl-doc-q" type="search" autocomplete="off" placeholder="Escribe nº de albarán, factura o cliente de Sage 50..." />
+            <button type="button" class="btn sm sec" id="rl-doc-ver">${l.remitente_cod ? 'Ver últimos de este cliente' : 'Ver recientes'}</button>
+          </div>
+          <div id="rl-doc-res" class="reg-sug"></div>
+        </div>
+
         <div class="card">
           <h2>Envío múltiple (lote)</h2>
           <p class="mut" style="margin:0 0 10px">Un solo remitente y la misma composición de caja/artículos para varios destinatarios (hasta 200). Crea un albarán correlativo por dirección y guarda los destinatarios nuevos automáticamente.</p>
@@ -928,15 +1117,29 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
             <label>Teléfono remitente
               <input id="rl-rem-tel" type="text" value="${h(l.remitente_telefono)}" placeholder="Opcional" />
             </label>
-            <label>Ref. factura / ticket Sage (común)
-              <input id="rl-ref" type="text" value="${h(l.ref_venta)}" placeholder="Ej. FAC-2026/1234 (opcional)" />
+            <label>Ref. albarán / factura Sage (común)
+              <input id="rl-ref" type="text" value="${h(l.ref_venta)}" placeholder="Ej. FAC 2609308 (opcional)" />
             </label>
           </div>
           ${l.remitente_cod ? `<div class="mut" style="margin-top:6px">Cliente Sage vinculado: <b>${h(l.remitente_cod)}</b> <button type="button" class="btn sm sec" id="rl-rem-limpiar" style="margin-left:6px">Desvincular</button></div>` : ''}
+          ${hRem ? `
+            <div class="reg-hist-box">
+              <div class="reg-hist-top">
+                <span><b>Historial de este remitente:</b> ${hRem.total} regalo${hRem.total === 1 ? '' : 's'} anteriores · ${hRem.destinatarios.length} destinatario${hRem.destinatarios.length === 1 ? '' : 's'}</span>
+                <div class="acc" style="margin-top:0">
+                  ${hRem.destinatarios.length ? `<button type="button" class="btn sm" id="rl-rem-cargar-dest">Cargar sus ${hRem.destinatarios.length} destinatarios habituales</button>` : ''}
+                  ${(hRem.ultimaDedicatoria || hRem.ultimaObs) ? '<button type="button" class="btn sm sec" id="rl-rem-usar-texto">Usar última dedicatoria / obs.</button>' : ''}
+                  ${(!l.lineas.length && Array.isArray(hRem.ultimo?.lineas) && hRem.ultimo.lineas.length) ? '<button type="button" class="btn sm sec" id="rl-rem-repetir-art">Repetir últimos artículos</button>' : ''}
+                </div>
+              </div>
+            </div>` : ''}
         </div>
 
         <div class="card" style="margin-top:10px">
-          <h2>2. Contenido de cada caja / regalo (sin tocar stock en Sage 50)</h2>
+          <div class="reg-paso-cab">
+            <h2 style="margin:0">2. Contenido de cada caja / regalo (sin tocar stock en Sage 50)</h2>
+            ${l.lineas.some((x) => Number(x.cantidad) > 1) ? '<button type="button" class="btn sm sec" id="rl-lineas-a-uno">Poner 1 ud. a todo</button>' : ''}
+          </div>
           <div class="reg-grid-2">
             <div>
               <label>Añadir vino, estuche o artículo de Sage 50
@@ -957,18 +1160,21 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
           ${l.lineas.length ? `
             <div class="tabla" style="margin-top:10px">
               <table>
-                <thead><tr><th style="width:90px">Uds.</th><th>Artículo (en cada caja)</th><th>Detalle opcional</th><th style="width:60px"></th></tr></thead>
+                <thead><tr><th style="width:105px">Uds.</th><th>Artículo (en cada caja)</th><th>Detalle opcional</th><th style="width:60px"></th></tr></thead>
                 <tbody>
                   ${l.lineas.map((it, idx) => `
                     <tr>
-                      <td><input type="number" min="1" step="1" class="rl-lin-cant" data-idx="${idx}" value="${h(it.cantidad)}" /></td>
+                      <td>
+                        <input type="number" min="1" step="1" class="rl-lin-cant" data-idx="${idx}" value="${h(it.cantidad)}" />
+                        ${it.doc_unidades ? `<div class="mut">doc: ${h(it.doc_unidades)} uds.</div>` : ''}
+                      </td>
                       <td><b>${h(it.nombre)}</b>${it.cod ? `<div class="mut">Cód. ${h(it.cod)}</div>` : ''}</td>
                       <td><input type="text" class="rl-lin-nota" data-idx="${idx}" value="${h(it.nota || '')}" placeholder="Ej. Estuche madera, envuelto..." /></td>
                       <td><button type="button" class="btn sm pel rl-lin-del" data-idx="${idx}" title="Quitar">✕</button></td>
                     </tr>`).join('')}
                 </tbody>
               </table>
-            </div>` : '<p class="mut" style="margin:10px 0 0">Añade los artículos que lleva cada caja (por ejemplo 1 caja italiana + los 3 vinos).</p>'}
+            </div>` : '<p class="mut" style="margin:10px 0 0">Carga un albarán/factura de Sage 50 arriba o añade los artículos que lleva cada caja (por ejemplo 1 caja italiana + los 3 vinos).</p>'}
 
           <div class="reg-grid-2" style="margin-top:12px">
             <label>Dedicatoria común (sale en todos los albaranes)
@@ -1437,9 +1643,105 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     }
   }
 
+  function enlazarBuscadorDocsSage(qEl, btnVer, resEl, getClienteCod, onSeleccionar) {
+    if (!qEl || !resEl) return
+    let tDoc = null
+    const ejecutar = async (forzarLista = false) => {
+      const v = qEl.value.trim()
+      if (!forzarLista && v.length < 2) { resEl.innerHTML = ''; return }
+      resEl.innerHTML = '<div class="mut" style="padding:6px">Buscando en Sage 50…</div>'
+      try {
+        const docs = await buscarDocsSage(forzarLista && !v ? getClienteCod() : '', v)
+        resEl.innerHTML = renderListaDocsSage(docs)
+        $$('.reg-doc-opt', resEl).forEach((btn) => {
+          btn.onclick = async () => {
+            btn.disabled = true
+            try {
+              const doc = await cargarLineasDocSage(btn.dataset.tipo, btn.dataset.clave)
+              onSeleccionar(doc)
+            } catch (err) {
+              toast(err.message || 'No se pudo cargar ese documento')
+              btn.disabled = false
+            }
+          }
+        })
+      } catch (err) {
+        resEl.innerHTML = `<div class="mut ko" style="padding:6px">${h(err.message || 'No se pudo consultar Sage 50')}</div>`
+      }
+    }
+    qEl.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); ejecutar(true) } }
+    qEl.oninput = () => { clearTimeout(tDoc); tDoc = setTimeout(() => ejecutar(false), 240) }
+    if (btnVer) btnVer.onclick = () => ejecutar(true)
+  }
+
   function enlazarFormAlbaran() {
     const f = ST.form
     let tCli = null, tArt = null
+
+    enlazarBuscadorDocsSage($('#rf-doc-q'), $('#rf-doc-ver'), $('#rf-doc-res'), () => f.remitente_cod, (doc) => {
+      leerFormActual()
+      if (aplicarDocSage(f, doc)) {
+        toast(`Cargados ${f.lineas.length} artículos de ${doc.tipo === 'factura' ? 'factura' : 'albarán'} ${doc.numero}`)
+        pintar()
+      }
+    })
+
+    const hRem = historialRemitente(f.remitente_cod, f.remitente_nombre)
+    if (hRem) {
+      $$('[data-rem-dest-i]').forEach((btn) => {
+        btn.onclick = () => {
+          const d = hRem.destinatarios[+btn.dataset.remDestI]
+          if (!d) return
+          leerFormActual()
+          seleccionarDestinatarioEnForm(f, d)
+          pintar()
+        }
+      })
+      const bRemTxt = $('#rf-rem-usar-texto')
+      if (bRemTxt) {
+        bRemTxt.onclick = () => {
+          leerFormActual()
+          if (hRem.ultimaDedicatoria) f.dedicatoria = hRem.ultimaDedicatoria
+          if (hRem.ultimaObs) f.observaciones = hRem.ultimaObs
+          toast('Dedicatoria y observaciones cargadas del historial')
+          pintar()
+        }
+      }
+    }
+
+    const hDest = historialDestinatario(f.destinatario_id, f.destinatario_nombre, f.remitente_cod, f.remitente_nombre)
+    if (hDest?.ultimo) {
+      const bRepArt = $('#rf-dest-repetir-art')
+      if (bRepArt) {
+        bRepArt.onclick = () => {
+          leerFormActual()
+          const ls = Array.isArray(hDest.ultimo.lineas) ? hDest.ultimo.lineas : []
+          f.lineas = ls.map((l) => ({ cod: l.cod || '', nombre: l.nombre || '', cantidad: Math.max(1, Number(l.cantidad) || 1), nota: l.nota || '' }))
+          toast(`Cargados ${f.lineas.length} artículos del último regalo`)
+          pintar()
+        }
+      }
+      const bDestTxt = $('#rf-dest-usar-texto')
+      if (bDestTxt) {
+        bDestTxt.onclick = () => {
+          leerFormActual()
+          if (hDest.dedicSugerida) f.dedicatoria = hDest.dedicSugerida
+          if (hDest.obsSugerida) f.observaciones = hDest.obsSugerida
+          toast('Dedicatoria y observaciones cargadas del historial')
+          pintar()
+        }
+      }
+    }
+
+    const bAUno = $('#rf-lineas-a-uno')
+    if (bAUno) {
+      bAUno.onclick = () => {
+        leerFormActual()
+        f.lineas.forEach((l) => { l.cantidad = 1 })
+        toast('Todas las líneas puestas a 1 unidad')
+        pintar()
+      }
+    }
 
     const cliQ = $('#rf-cli-q'), cliRes = $('#rf-cli-res')
     if (cliQ && cliRes) {
@@ -1493,15 +1795,7 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
             const d = ST.destinatarios.find((x) => x.id === btn.dataset.did)
             if (!d) return
             leerFormActual()
-            f.destinatario_id = d.id
-            f.destinatario_tipo = d.tipo || 'particular'
-            f.destinatario_nombre = d.nombre || ''
-            f.destinatario_contacto = d.contacto || ''
-            f.destinatario_telefono = d.telefono || ''
-            f.destinatario_direccion = d.direccion || ''
-            f.destinatario_cp = d.cp || ''
-            f.destinatario_poblacion = d.poblacion || ''
-            f.actualizar_ficha_dest = false
+            seleccionarDestinatarioEnForm(f, d)
             pintar()
           }
         })
@@ -1715,16 +2009,8 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
       b.onclick = () => {
         const d = ST.destinatarios.find((x) => x.id === b.dataset.destAlb)
         if (!d) return
-        ST.form = nuevoBorrador({
-          destinatario_id: d.id,
-          destinatario_tipo: d.tipo || 'particular',
-          destinatario_nombre: d.nombre || '',
-          destinatario_contacto: d.contacto || '',
-          destinatario_telefono: d.telefono || '',
-          destinatario_direccion: d.direccion || '',
-          destinatario_cp: d.cp || '',
-          destinatario_poblacion: d.poblacion || '',
-        })
+        ST.form = nuevoBorrador()
+        seleccionarDestinatarioEnForm(ST.form, d)
         ST.tab = 'nuevo'
         pintar()
       }
@@ -1785,6 +2071,75 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
   function enlazarFormLote() {
     const l = ST.lote
     if (!l) return
+
+    enlazarBuscadorDocsSage($('#rl-doc-q'), $('#rl-doc-ver'), $('#rl-doc-res'), () => l.remitente_cod, (doc) => {
+      leerLoteActual()
+      if (aplicarDocSage(l, doc)) {
+        toast(`Cargados ${l.lineas.length} artículos de ${doc.tipo === 'factura' ? 'factura' : 'albarán'} ${doc.numero}`)
+        pintar()
+      }
+    })
+
+    const hRem = historialRemitente(l.remitente_cod, l.remitente_nombre)
+    if (hRem) {
+      const bCargarDests = $('#rl-rem-cargar-dest')
+      if (bCargarDests) {
+        bCargarDests.onclick = () => {
+          leerLoteActual()
+          const ya = new Set(l.destinatarios.map((d) => d.destinatario_id || ('n:' + norm(d.nombre))))
+          let anadidos = 0
+          for (const d of hRem.destinatarios) {
+            const k = d.destinatario_id || ('n:' + norm(d.nombre))
+            if (ya.has(k)) continue
+            l.destinatarios.push({
+              destinatario_id: d.destinatario_id || null,
+              tipo: d.tipo || 'particular',
+              nombre: d.nombre || '',
+              contacto: d.contacto || '',
+              telefono: d.telefono || '',
+              direccion: d.direccion || '',
+              cp: d.cp || '',
+              poblacion: d.poblacion || '',
+              observaciones: d.observaciones || '',
+            })
+            ya.add(k)
+            anadidos += 1
+          }
+          toast(anadidos ? `Añadidos ${anadidos} destinatarios habituales al lote` : 'Esos destinatarios ya estaban en la lista')
+          pintar()
+        }
+      }
+      const bRemTxt = $('#rl-rem-usar-texto')
+      if (bRemTxt) {
+        bRemTxt.onclick = () => {
+          leerLoteActual()
+          if (hRem.ultimaDedicatoria) l.dedicatoria = hRem.ultimaDedicatoria
+          if (hRem.ultimaObs) l.observaciones = hRem.ultimaObs
+          toast('Dedicatoria y observaciones cargadas del historial')
+          pintar()
+        }
+      }
+      const bRemArt = $('#rl-rem-repetir-art')
+      if (bRemArt) {
+        bRemArt.onclick = () => {
+          leerLoteActual()
+          const ls = Array.isArray(hRem.ultimo?.lineas) ? hRem.ultimo.lineas : []
+          l.lineas = ls.map((x) => ({ cod: x.cod || '', nombre: x.nombre || '', cantidad: Math.max(1, Number(x.cantidad) || 1), nota: x.nota || '' }))
+          toast(`Cargados ${l.lineas.length} artículos del último regalo`)
+          pintar()
+        }
+      }
+    }
+
+    const bLoteUno = $('#rl-lineas-a-uno')
+    if (bLoteUno) {
+      bLoteUno.onclick = () => {
+        leerLoteActual()
+        l.lineas.forEach((x) => { x.cantidad = 1 })
+        toast('Todas las líneas puestas a 1 unidad')
+        pintar()
+      }
+    }
 
     let tRem = null
     const qRem = $('#rl-rem-q')

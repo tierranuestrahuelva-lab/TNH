@@ -222,6 +222,13 @@ a.personal-tarjeta{text-decoration:none}
 .reg-modal h2{margin:0 0 6px;font-size:18px;color:var(--m)}
 .reg-canvas-wrap{margin-top:10px}
 .reg-canvas{width:100%;height:190px;border:2px dashed #b771a0;border-radius:10px;background:#fff;touch-action:none;cursor:crosshair;display:block}
+.reg-doc-card{border-color:#d8b7c8;background:#fcf7fa}
+.reg-doc-opt{display:flex;align-items:center;gap:8px;flex-wrap:wrap;text-align:left}
+.reg-hist-box{margin-top:10px;padding:10px 12px;border:1px solid #e6d5de;border-radius:10px;background:#faf6f8;display:grid;gap:8px}
+.reg-hist-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13.5px}
+.reg-chips{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.reg-chip{border:1px solid #d4b8c7;background:#fff;color:var(--vino,#830040);border-radius:999px;padding:4px 10px;font:600 12.5px inherit;cursor:pointer}
+.reg-chip:hover{background:#830040;border-color:#830040;color:#fff}
 #reg-print-area{display:none}
 @media print{
   @page{size:A4 portrait;margin:14mm}
