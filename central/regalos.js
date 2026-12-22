@@ -121,14 +121,18 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     }
     const actualizar = async (autoRellenar) => {
       await cargarCPs()
+      if (!cpInput.isConnected) return
       const dig = cpInput.value.replace(/\D/g, '').slice(0, 5)
       if (autoRellenar && dig.length === 5) {
         const pobs = pobsDeCP(dig)
-        if (pobs.length) {
+        if (pobs.length === 1) {
           pobInput.value = pobs[0]
           if (onChange) onChange(dig, pobs[0])
-          if (pobs.length === 1 || document.activeElement !== cpInput) { cerrar(); return }
-          pintarLista([{ cp: dig, pobs }])
+          cerrar()
+          return
+        }
+        if (pobs.length > 1) {
+          if (document.activeElement === cpInput) pintarLista([{ cp: dig, pobs }])
           return
         }
       }
@@ -2427,6 +2431,7 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     const bPegar = $('#rl-pegar-add')
     if (bPegar) {
       bPegar.onclick = async () => {
+        if (bPegar.disabled) return
         leerLoteActual()
         const nuevos = parsearLineasDestinatarios(l.textoPegado)
         if (!nuevos.length) { toast('Pega al menos una línea con el nombre del destinatario'); return }
@@ -2434,19 +2439,26 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
           toast('El máximo por lote es de 200 destinatarios')
           return
         }
-        if (nuevos.some((d) => d.cp && !d.poblacion)) {
-          await cargarCPs()
-          nuevos.forEach((d) => {
-            if (d.cp && !d.poblacion) {
-              const pobs = pobsDeCP(d.cp)
-              if (pobs.length) d.poblacion = pobs[0]
-            }
-          })
-        }
-        l.destinatarios.push(...nuevos)
+        bPegar.disabled = true
         l.textoPegado = ''
-        toast(`${nuevos.length} destinatarios añadidos al lote`)
-        pintar()
+        const ta = $('#rl-pegar')
+        if (ta) ta.value = ''
+        try {
+          if (nuevos.some((d) => d.cp && !d.poblacion)) {
+            await cargarCPs()
+            nuevos.forEach((d) => {
+              if (d.cp && !d.poblacion) {
+                const pobs = pobsDeCP(d.cp)
+                if (pobs.length === 1) d.poblacion = pobs[0]
+              }
+            })
+          }
+          l.destinatarios.push(...nuevos)
+          toast(`${nuevos.length} destinatarios añadidos al lote`)
+          pintar()
+        } finally {
+          bPegar.disabled = false
+        }
       }
     }
 
@@ -2487,11 +2499,13 @@ window.TNRegalos = function ({ Nube, P, $, $$, h, norm, hoy, toast, preparar }) 
     bindCampo('.rl-d-con', 'contacto')
     $$('.rl-d-cp').forEach((cpEl) => {
       const idx = Number(cpEl.dataset.idx)
+      const dest = l.destinatarios[idx]
       const pobEl = $(`.rl-d-pob[data-idx="${idx}"]`)
-      if (pobEl) {
+      if (dest && pobEl) {
         enlazarSelectorCP(cpEl, pobEl, (cp, pob) => {
-          l.destinatarios[idx].cp = cp
-          l.destinatarios[idx].poblacion = pob
+          if (!l.destinatarios.includes(dest)) return
+          dest.cp = cp
+          dest.poblacion = pob
         })
       }
     })
