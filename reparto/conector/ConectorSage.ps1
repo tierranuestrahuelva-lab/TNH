@@ -36,9 +36,16 @@ function Anotar($t) {
 }
 trap { if ($Subir -or $Archivo) { Anotar "ERROR $($_.Exception.Message)" }; throw }
 
+# TLS 1.2 como mínimo; añade TLS 1.3 solo si .NET lo conoce (4.8+) y Windows lo ofrece en Schannel (Server 2022 / Windows 11, compilación 20348+)
+function Protocolo-Tls([string[]]$Disponibles = [Enum]::GetNames([Net.SecurityProtocolType]), [int]$Compilacion = [Environment]::OSVersion.Version.Build) {
+  $p = [Net.SecurityProtocolType]::Tls12
+  if ($Disponibles -contains 'Tls13' -and $Compilacion -ge 20348) { $p = $p -bor [Enum]::Parse([Net.SecurityProtocolType], 'Tls13') }
+  $p
+}
+
 function Subir-Central($albaranes, $clientes, $base) {
   if (-not $EquipoClave) { throw 'Falta EquipoClave (contraseña del equipo de la app) en conector.ini.' }
-  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  [Net.ServicePointManager]::SecurityProtocol = Protocolo-Tls
   $h = @{ apikey = $SupabaseKey }
   $cred = @{ email = $EquipoEmail; password = $EquipoClave } | ConvertTo-Json
   $tok = Invoke-RestMethod -Method Post -Uri "$SupabaseUrl/auth/v1/token?grant_type=password" -Headers $h -ContentType 'application/json' -Body $cred
