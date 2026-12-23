@@ -22,7 +22,7 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
     web: 'www.tierranuestrahuelva.es',
     iban: 'ES78 2100 8475 9402 0023 3650',
     rgseaa: 'R.G.S.E.A.A. 40.054787/H',
-    registro_mercantil: '',
+    registro_mercantil: 'Tomo: 568 Libro: 0 Folio: 177 Sección: 8 Hoja: H-8661/H Inscripción: 1ª Fecha: 08/05/2000 Registro Mercantil de Huelva',
     pie_legal: 'Pago mediante transferencia bancaria, efectivo, tarjeta (TPV) o Bizum.',
   }
 
@@ -45,6 +45,7 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
       factura_sage: null,
       numero: '',
       fecha: hoyISO(),
+      fecha_operacion: hoyISO(),
       cliente_cod: '',
       cliente_nombre: '',
       cliente_nif: '',
@@ -186,6 +187,7 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
         factura_sage: det.factura,
         numero: det.factura,
         fecha: det.fecha || hoyISO(),
+        fecha_operacion: det.fecha || hoyISO(),
         cliente_cod: det.cliente?.cod || '',
         cliente_nombre: det.cliente?.nombre || '',
         cliente_nif: det.cliente?.nif || '',
@@ -212,6 +214,7 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
       factura_sage: item.factura_sage || null,
       numero: duplicar ? '' : (item.numero || ''),
       fecha: duplicar ? hoyISO() : (item.fecha || hoyISO()),
+      fecha_operacion: duplicar ? hoyISO() : (item.fecha_operacion || item.fecha || hoyISO()),
       cliente_cod: item.cliente_cod || '',
       cliente_nombre: item.cliente_nombre || '',
       cliente_nif: item.cliente_nif || '',
@@ -252,6 +255,7 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
       factura_sage: fac.factura_sage || null,
       numero: fac.numero.trim(),
       fecha: fac.fecha || hoyISO(),
+      fecha_operacion: fac.fecha_operacion || fac.fecha || hoyISO(),
       cliente_cod: fac.cliente_cod || null,
       cliente_nombre: fac.cliente_nombre.trim(),
       cliente_nif: fac.cliente_nif.trim(),
@@ -338,7 +342,8 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
             <div class="fac-doc-tit">FACTURA</div>
             <table class="fac-meta-t">
               <tr><th>Número</th><td><strong>${h(fac.numero || '—')}</strong></td></tr>
-              <tr><th>Fecha</th><td>${h(fEs(fac.fecha))}</td></tr>
+              <tr><th>Fecha factura</th><td>${h(fEs(fac.fecha))}</td></tr>
+              <tr><th>Fecha operación</th><td>${h(fEs(fac.fecha_operacion || fac.fecha))}</td></tr>
               ${fac.forma_pago ? `<tr><th>Forma de pago</th><td>${h(fac.forma_pago)}</td></tr>` : ''}
             </table>
           </div>
@@ -498,7 +503,8 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
 
           <div class="fac-grid-cab">
             <label>Nº Factura<input id="f-num" value="${h(fac.numero)}" placeholder="Ej. 2609317" /></label>
-            <label>Fecha<input id="f-fecha" type="date" value="${h(fac.fecha)}" /></label>
+            <label>Fecha factura<input id="f-fecha" type="date" value="${h(fac.fecha)}" /></label>
+            <label>Fecha operación<input id="f-fop" type="date" value="${h(fac.fecha_operacion || fac.fecha)}" /></label>
             <label>Forma de pago
               <input id="f-pago" list="fac-pagos" value="${h(fac.forma_pago)}" />
               <datalist id="fac-pagos">
@@ -735,6 +741,7 @@ window.TNFacturas = function ({ Nube, P, $, h, toast, preparar }) {
       const bind = (sel, key) => { const el = $(sel); if (el) el.oninput = () => { fac[key] = el.value; actualizarPreviewSinPerderFoco() } }
       bind('#f-num', 'numero')
       bind('#f-fecha', 'fecha')
+      bind('#f-fop', 'fecha_operacion')
       bind('#f-pago', 'forma_pago')
       bind('#f-cnom', 'cliente_nombre')
       bind('#f-cnif', 'cliente_nif')
