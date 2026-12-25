@@ -1,7 +1,7 @@
 /* TN Central · Tierra Nuestra — un solo enlace para todas las aplicaciones, conectadas a la base central alimentada por Sage 50 */
 (function () {
 'use strict'
-const VERSION = '1.9.0'
+const VERSION = '1.10.0'
 const $ = (s, r = document) => r.querySelector(s)
 const $$ = (s, r = document) => [...r.querySelectorAll(s)]
 const h = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
@@ -16,6 +16,7 @@ const ICON = {
   analisis: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
   tpv: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h8M8 14h5M8 18h3"/>',
   facturas: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
+  presupuestos: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 15l2 2 4-4"/>',
   guia: '<path d="M8 2h8l-1 7a3 3 0 0 1-6 0z"/><path d="M12 12v8M8 22h8"/>',
   vinos: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.7 12.3a2 2 0 0 0 2 1.7h7.6a2 2 0 0 0 2-1.6L21 7H6"/>',
   club: '<circle cx="12" cy="9" r="6"/><path d="M8.5 14 7 22l5-3 5 3-1.5-8"/>',
@@ -61,6 +62,7 @@ const MODULOS = [
   { id: 'tpv', p: 'tpv', g: 'venta', n: 'TPV tienda', d: 'Cobrar en tienda con lector, cámara y ticket', url: '../tpv/' },
   { id: 'regalos', c: 'Regalos', p: null, no: ['comercial', 'almacen'], g: 'venta', r: '#/regalos', n: 'Albaranes de regalo', d: 'Albaranes de envío sin tocar stock y base de datos de destinatarios' },
   { id: 'facturas', c: 'Facturas', p: null, no: ['comercial', 'almacen', 'repartidor'], g: 'venta', r: '#/facturas', n: 'Facturas adaptadas', d: 'Adaptar facturas de Sage con conceptos personalizados, 3 tipos de IVA y logotipo' },
+  { id: 'presupuestos', c: 'Presupuestos', p: 'ventas', no: ['almacen', 'repartidor'], g: 'venta', r: '#/presupuestos', n: 'Presupuestos', d: 'Presupuestos de vinos para hostelería y eventos: PDF limpio con la marca y texto para WhatsApp' },
   { id: 'guia', p: null, no: ['repartidor', 'almacen'], g: 'venta', n: 'Guía de vinos', d: 'Fichas, precios PVP y asistente para el mostrador', url: '../guia/' },
   { id: 'vinos', p: null, no: ['repartidor', 'almacen'], g: 'venta', n: 'Web de vinos', d: 'Tienda online para clientes', url: '../vinos/' },
   { id: 'club', p: 'ventas', g: 'venta', n: 'Club de Vinos', d: 'Altas de socios y exportación a Sage', url: '../club/' },
@@ -175,11 +177,14 @@ const PlantillasCompra = window.TNPlantillasCompra({ Nube, P, $, h, toast,
   preparar: (vista, tit) => { cerrarModulo(); V.sage = false; V.vista = vista; dock(); if (tit) { $('#titulo').textContent = tit; document.title = tit + ' · TN Central' } },
 })
 const Personal = window.TNPersonal({ Nube, P, $, h, SVG, toast, pintarEstado, abrirIA, preguntar, valorarIA,
-  apps: () => ['comerciales', 'horarios', 'tpv', 'guia', 'facturas'].filter((id) => MOD[id] && P.app(MOD[id])).map((id) => ({ id, n: MOD[id].n, d: MOD[id].d, href: enlace(MOD[id]) })),
+  apps: () => ['comerciales', 'horarios', 'tpv', 'guia', 'facturas', 'presupuestos'].filter((id) => MOD[id] && P.app(MOD[id])).map((id) => ({ id, n: MOD[id].n, d: MOD[id].d, href: enlace(MOD[id]) })),
   preparar: (vista) => { cerrarModulo(); V.sage = false; V.vista = vista; dock() },
   abrirPlantilla: (p) => PlantillasCompra.abrirModalExportar(p),
 })
 const Facturas = window.TNFacturas({ Nube, P, $, h, toast,
+  preparar: (vista) => { cerrarModulo(); V.sage = false; V.vista = vista; dock() },
+})
+const Presupuestos = window.TNPresupuestos({ Nube, P, $, h, toast,
   preparar: (vista) => { cerrarModulo(); V.sage = false; V.vista = vista; dock() },
 })
 const Regalos = window.TNRegalos({ Nube, P, $, $$, h, norm, hoy, toast,
@@ -1103,6 +1108,7 @@ function ruta() {
   if (hs === '#/situacion') return vistaSituacion()
   if (hs === '#/regalos') return Regalos.abrir()
   if (hs === '#/facturas') return Facturas.vista()
+  if (hs === '#/presupuestos') return Presupuestos.vista()
   if (hs === '#/plantillas-compra') return PlantillasCompra.vista()
   if (hs === '#/miscompras') return Personal.compras()
   vistaInicio()
