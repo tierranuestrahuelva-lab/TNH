@@ -29,6 +29,7 @@ const ICON = {
   croquis: '<path d="M9 3 3 6v15l6-3 6 3 6-3V3l-6 3z"/><path d="M9 3v15M15 6v15"/>',
   horarios: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M10 2h4"/>',
   redes: '<path d="M3 11v2a1 1 0 0 0 1 1h3l6 5V5L7 10H4a1 1 0 0 0-1 1zM17 8a5 5 0 0 1 0 8"/>',
+  carteles: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 8h10M7 12h6"/><circle cx="16" cy="15" r="3"/>',
   specialdays: '<path d="M12 2l2.6 6.4L21 9l-5 4.4L17.5 20 12 16.6 6.5 20 8 13.4 3 9l6.4-.6z"/>',
   ventas: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/>',
   compras: '<path d="M1 3h4l2.7 12.3a2 2 0 0 0 2 1.7h7.6a2 2 0 0 0 2-1.6L21 7H6"/><path d="M12 9v4M10 11h4"/>',
@@ -74,6 +75,7 @@ const MODULOS = [
   { id: 'preparar', p: 'almacen', g: 'almacen', n: 'Preparar pedidos', d: 'Picking con lector y voz, bultos y carga (perfil Almacén)', url: '../reparto/' },
   { id: 'horarios', p: null, g: 'equipo', n: 'Horarios y fichajes', d: 'Turnos, fichar entrada/salida y solicitudes', url: '../horarios/' },
   { id: 'redes', p: 'marketing', g: 'marketing', n: 'Redes sociales', d: 'Publicaciones e historias de la semana', url: '../redes/2026-11-s1/' },
+  { id: 'carteles', c: 'Carteles', p: null, g: 'marketing', r: '#/carteles', n: 'Carteles de ofertas y catas', d: 'Crear carteles de oferta o cata y descargarlos para la tienda (con QR) y para Instagram o WhatsApp' },
 ]
 // las tres entradas de Reparto son la misma app: se comparte un solo marco
 const marcoDe = (m) => (m.url === '../reparto/' ? 'reparto' : m.id)
@@ -185,6 +187,9 @@ const Facturas = window.TNFacturas({ Nube, P, $, h, toast,
   preparar: (vista) => { cerrarModulo(); V.sage = false; V.vista = vista; dock() },
 })
 const Presupuestos = window.TNPresupuestos({ Nube, P, $, h, toast,
+  preparar: (vista) => { cerrarModulo(); V.sage = false; V.vista = vista; dock() },
+})
+const Carteles = window.TNCarteles({ Nube, P, $, h, toast,
   preparar: (vista) => { cerrarModulo(); V.sage = false; V.vista = vista; dock() },
 })
 const Regalos = window.TNRegalos({ Nube, P, $, $$, h, norm, hoy, toast,
@@ -1109,6 +1114,7 @@ function ruta() {
   if (hs === '#/regalos') return Regalos.abrir()
   if (hs === '#/facturas') return Facturas.vista()
   if (hs === '#/presupuestos') return Presupuestos.vista()
+  if (hs === '#/carteles') return Carteles.vista()
   if (hs === '#/plantillas-compra') return PlantillasCompra.vista()
   if (hs === '#/miscompras') return Personal.compras()
   vistaInicio()

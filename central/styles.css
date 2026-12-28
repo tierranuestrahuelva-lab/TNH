@@ -402,3 +402,20 @@ a.personal-tarjeta{text-decoration:none}
   .pre-hoja{border:0!important;box-shadow:none!important;border-radius:0!important;padding:0!important;margin:0!important}
   .pre-grupo td{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+
+
+/* Carteles de ofertas y catas */
+.ct-grid{display:grid;grid-template-columns:minmax(280px,380px) 1fr;gap:16px;margin-top:14px;align-items:start}
+.ct-form{display:flex;flex-direction:column;gap:12px}
+.ct-campo{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0;position:relative}
+.ct-campo>span{font-size:14px;color:#6f6268}
+.ct-campo input,.ct-campo select{border:1.5px solid var(--borde);border-radius:10px;padding:10px;width:100%;font:inherit;box-sizing:border-box}
+.ct-fila{display:flex;gap:10px}
+.ct-sug{position:absolute;top:100%;left:0;right:0;background:#fff;border:1.5px solid var(--vino);border-radius:10px;z-index:5;box-shadow:0 8px 24px rgba(34,12,24,.12);max-height:260px;overflow:auto}
+.ct-op{padding:9px 12px;cursor:pointer;display:flex;flex-direction:column}
+.ct-op:hover{background:#faf0f5}
+.ct-previas{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.ct-prev{display:flex;flex-direction:column;gap:10px;align-items:center;text-align:center}
+.ct-canvas{width:100%;height:auto;border:1px solid var(--borde);border-radius:6px;background:#fff}
+.ct-canvas.c{max-width:340px}
+@media(max-width:900px){.ct-grid{grid-template-columns:1fr}}
